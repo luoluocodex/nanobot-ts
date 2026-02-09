@@ -9,7 +9,7 @@ import {
   type ToolMessageRequest,
   type ToolRegistry,
 } from '../tools/index.js';
-import { SubagentManager } from './subagent.js';
+import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 function parseSessionKey(sessionKey: string): { channel: string; chatId: string } {
@@ -65,30 +65,111 @@ export class AgentLoop {
           return result.content;
         },
         onComplete: async (completion) => {
-          if (!this.publishOutbound) {
-            return;
-          }
-          const statusText = completion.status === 'ok' ? 'completed' : 'failed';
-          const content = [
-            `[Subagent '${completion.label}' ${statusText}]`,
-            '',
-            `Task: ${completion.task}`,
-            '',
-            'Result:',
-            completion.result,
-          ].join('\n');
-          await this.publishOutbound({
-            channel: completion.originChannel,
-            chatId: completion.originChatId,
-            content,
-            metadata: {
-              source: 'tool.spawn',
-              taskId: completion.taskId,
-              status: completion.status,
-            },
-          });
+          await this.handleSubagentCompletion(completion);
         },
       });
+  }
+
+  /**
+   * 处理子代理完成事件：按上游语义构造 system announce，再由主代理总结并回传。
+   */
+  private async handleSubagentCompletion(completion: SubagentCompletion): Promise<void> {
+    if (!this.publishOutbound) {
+      return;
+    }
+
+    const sessionKey = `${completion.originChannel}:${completion.originChatId}`;
+    const announceContent = this.buildSubagentAnnounceContent(completion);
+    const summary = await this.processSystemAnnounce(sessionKey, announceContent, completion);
+    await this.publishOutbound({
+      channel: completion.originChannel,
+      chatId: completion.originChatId,
+      content: summary,
+      metadata: {
+        source: 'tool.spawn',
+        taskId: completion.taskId,
+        status: completion.status,
+        announceMode: 'system_inbound_semantic',
+      },
+    });
+  }
+
+  /**
+   * 构造与上游等价的子代理完成 announce 内容。
+   */
+  private buildSubagentAnnounceContent(completion: SubagentCompletion): string {
+    const statusText = completion.status === 'ok' ? 'completed successfully' : 'failed';
+    return [
+      `[Subagent '${completion.label}' ${statusText}]`,
+      '',
+      `Task: ${completion.task}`,
+      '',
+      'Result:',
+      completion.result,
+      '',
+      'Summarize this naturally for the user. Keep it brief (1-2 sentences).',
+      'Do not mention technical details like \"subagent\" or task IDs.',
+    ].join('\n');
+  }
+
+  /**
+   * 以“system inbound announce”语义处理子代理结果。
+   */
+  private async processSystemAnnounce(
+    sessionKey: string,
+    announceContent: string,
+    completion: SubagentCompletion,
+  ): Promise<string> {
+    const { chatId } = parseSessionKey(sessionKey);
+    const session = await this.sessionManager.getOrCreate(sessionKey);
+    const userMessage = `[System: subagent]\n${announceContent}`;
+    session.addMessage('user', userMessage, {
+      source: 'subagent_announce',
+      taskId: completion.taskId,
+    });
+
+    const resolvedProvider = this.providerRegistry.resolve(this.config.agents.defaults.model);
+    if (!resolvedProvider) {
+      const fallback = completion.status === 'ok' ? completion.result : `Subagent failed: ${completion.result}`;
+      session.addMessage('assistant', fallback, {
+        finishReason: 'provider_unavailable',
+      });
+      await this.sessionManager.save(session);
+      return fallback;
+    }
+
+    const client = this.createClient(resolvedProvider.baseURL, resolvedProvider.headers);
+    try {
+      const response = await client.chat({
+        model: resolvedProvider.model,
+        messages: this.buildConversationMessages(session.getHistory()),
+        tool_choice: 'none',
+        max_tokens: this.config.agents.defaults.maxTokens,
+        temperature: this.config.agents.defaults.temperature,
+      });
+      const content = response.content.trim() || (completion.status === 'ok' ? completion.result : completion.status);
+      session.addMessage('assistant', content, {
+        provider: resolvedProvider.logicalName,
+        finishReason: response.finishReason ?? 'stop',
+      });
+      await this.sessionManager.save(session);
+      return content;
+    } catch (error) {
+      const fallback = completion.status === 'ok' ? completion.result : `Subagent failed: ${completion.result}`;
+      logWarn({
+        module: 'agent.loop',
+        action: 'system_announce_fallback',
+        sessionId: sessionKey,
+        chatId,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        detail: `taskId=${completion.taskId}`,
+      });
+      session.addMessage('assistant', fallback, {
+        finishReason: 'provider_error',
+      });
+      await this.sessionManager.save(session);
+      return fallback;
+    }
   }
 
   /**

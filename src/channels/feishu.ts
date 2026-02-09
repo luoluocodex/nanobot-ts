@@ -2,7 +2,7 @@ import type { OutboundMessage } from '../bus/index.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import { postJson } from './http-client.js';
-import type { FeishuChannelConfig } from './types.js';
+import type { ChannelMediaItem, ChannelRuntimeContext, FeishuChannelConfig } from './types.js';
 
 interface TenantTokenCache {
   value: string;
@@ -10,13 +10,87 @@ interface TenantTokenCache {
 }
 
 /**
- * Feishu 通道实现：使用 app_id/app_secret 直连开放平台发送消息。
+ * Feishu 通道实现：OpenAPI 出站 + 长连接入站。
  */
 export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
   private tokenCache: TenantTokenCache | null = null;
+  private wsClient: any = null;
 
   constructor(config: FeishuChannelConfig) {
     super('feishu', config);
+  }
+
+  /**
+   * 启动 Feishu 长连接入站。
+   */
+  async start(runtimeContext?: ChannelRuntimeContext): Promise<void> {
+    await super.start(runtimeContext);
+
+    const appId = this.config.appId.trim();
+    const appSecret = this.config.appSecret.trim();
+    if (!appId || !appSecret) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'runtime_not_started',
+        detail: 'reason=missing_app_credentials',
+      });
+      await super.stop();
+      return;
+    }
+
+    try {
+      const lark = await import('@larksuiteoapi/node-sdk');
+      const dispatcherParams: {
+        encryptKey?: string;
+        verificationToken?: string;
+      } = {};
+      if (this.config.encryptKey) {
+        dispatcherParams.encryptKey = this.config.encryptKey;
+      }
+      if (this.config.verificationToken) {
+        dispatcherParams.verificationToken = this.config.verificationToken;
+      }
+      const dispatcher = new lark.EventDispatcher(dispatcherParams);
+      dispatcher.register({
+        'im.message.receive_v1': async (event: unknown) => {
+          await this.handleInboundEvent(event);
+        },
+      });
+
+      const client = new lark.WSClient({
+        appId,
+        appSecret,
+        autoReconnect: true,
+        loggerLevel: lark.LoggerLevel.info,
+      });
+      this.wsClient = client;
+      await client.start({
+        eventDispatcher: dispatcher,
+      });
+
+      while (this.isRunning()) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 1000);
+        });
+      }
+    } catch (error) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'runtime_start_failed',
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+      });
+    }
+  }
+
+  /**
+   * 停止 Feishu 长连接。
+   */
+  async stop(): Promise<void> {
+    if (this.wsClient) {
+      this.wsClient.close({ force: true });
+      this.wsClient = null;
+    }
+    await super.stop();
   }
 
   /**
@@ -83,6 +157,79 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
       chatId: message.chatId,
       detail: `reason=delivery_failed status=${result.status} code=${code}`,
     });
+  }
+
+  /**
+   * 处理长连接接收到的 im.message.receive_v1 事件。
+   */
+  private async handleInboundEvent(event: unknown): Promise<void> {
+    if (!event || typeof event !== 'object') {
+      return;
+    }
+    const payload = event as {
+      sender?: { sender_id?: { open_id?: string; user_id?: string }; sender_type?: string };
+      message?: {
+        message_id?: string;
+        chat_id?: string;
+        chat_type?: string;
+        message_type?: string;
+        content?: string;
+      };
+    };
+    const sender = payload.sender;
+    const message = payload.message;
+    if (!sender || !message) {
+      return;
+    }
+    if (sender.sender_type === 'bot') {
+      return;
+    }
+
+    const senderId = sender.sender_id?.open_id || sender.sender_id?.user_id || '';
+    if (!senderId || !message.chat_id) {
+      return;
+    }
+
+    const chatType = message.chat_type || '';
+    const chatId = chatType === 'group' ? message.chat_id : senderId;
+
+    if (!this.isAllowedSender(senderId)) {
+      return;
+    }
+
+    let content = '';
+    if (message.message_type === 'text' && typeof message.content === 'string') {
+      try {
+        const parsed = JSON.parse(message.content) as { text?: unknown };
+        content = typeof parsed.text === 'string' ? parsed.text : '';
+      } catch {
+        content = '';
+      }
+    }
+
+    if (!content) {
+      const messageType = message.message_type || 'unknown';
+      content = `[${messageType}]`;
+    }
+
+    const inboundPayload: {
+      senderId: string;
+      chatId: string;
+      content: string;
+      media?: ChannelMediaItem[];
+      metadata: Record<string, unknown>;
+    } = {
+      senderId,
+      chatId,
+      content,
+      metadata: {
+        messageId: message.message_id ?? '',
+        chatType,
+        msgType: message.message_type ?? 'unknown',
+      },
+    };
+
+    await this.publishInbound(inboundPayload);
   }
 
   /**

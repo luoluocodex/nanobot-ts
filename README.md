@@ -37,14 +37,20 @@
 路径：`bridge/*` -> `src/gateway/types.ts`、`src/gateway/server.ts`、`src/channels/manager.ts`
 - 通道真实发送链路（已落地）：
 路径：`nanobot/channels/telegram.py`、`nanobot/channels/discord.py`、`nanobot/channels/feishu.py`、`nanobot/channels/whatsapp.py` -> `src/channels/telegram.ts`、`src/channels/discord.ts`、`src/channels/feishu.ts`、`src/channels/whatsapp.ts`
+- 通道真实入站运行链路（已落地）：
+路径：`nanobot/channels/telegram.py`、`nanobot/channels/discord.py`、`nanobot/channels/feishu.py`、`nanobot/channels/whatsapp.py`、`nanobot/channels/dingtalk.py`、`nanobot/channels/email.py` -> `src/channels/*.ts`
 - 子代理管理器拆分（已落地）：
 路径：`nanobot/agent/subagent.py` -> `src/agent/subagent.ts`
+- Subagent system announce 语义（已落地）：
+路径：`nanobot/agent/subagent.py`、`nanobot/agent/loop.py` -> `src/agent/subagent.ts`、`src/agent/loop.ts`
 
-### 3.2 仍待补齐（Phase 6 持续项）
-- Feishu WebSocket 长连接入站语义（当前为直连 OpenAPI 出站 + gateway 入站）。
-- Telegram/Discord 真实 SDK 入站循环与媒体下载/转写全链路（当前媒体链路已在 gateway + manager 契约可用，SDK 入站仍待补齐）。
-- DingTalk/Email 真实发送与入站运行时（当前为可追踪 fallback 发送入口）。
-- Subagent 完成结果注入路径仍为 outbound-direct，尚未完全收敛到上游的 system inbound announce 语义。
+### 3.2 运行前置条件（Phase 6 已实现项）
+- Feishu：需在飞书开放平台开启“长连接接收事件/回调”，并配置 `appId/appSecret`（可选 `encryptKey/verificationToken`）。
+- Telegram：需配置 `channels.telegram.token`；语音转写需可用的 `providers.groq.apiKey`。
+- Discord：需配置 `channels.discord.token`（可按需调整 intents 与 gatewayUrl）；音频转写需 `providers.groq.apiKey`。
+- DingTalk：需配置 `channels.dingtalk.clientId/clientSecret`，并在钉钉后台开启 Stream 模式与机器人能力。
+- Email：需 `consentGranted=true` 且 IMAP/SMTP 参数完整；收信走 IMAP，回信走 SMTP。
+- Subagent：完成结果按 system-announce 语义由主代理二次总结后再回传用户会话。
 
 ### 3.3 差异文档与执行入口
 - 白名单差异文档：`migration/allowlist-differences.md`

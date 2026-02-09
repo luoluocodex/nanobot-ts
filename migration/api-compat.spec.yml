@@ -130,12 +130,26 @@ channels:
   runtime_transport:
     telegram:
       outbound_direct_required: true
+      inbound_polling_required: true
+      media_download_required: true
+      audio_transcription_supported: true
     discord:
       outbound_direct_required: true
+      inbound_gateway_required: true
+      media_download_required: true
+      audio_transcription_supported: true
     feishu:
       outbound_direct_required: true
+      inbound_ws_long_connection_required: true
     whatsapp:
       outbound_bridge_required: true
+      inbound_bridge_required: true
+    dingtalk:
+      outbound_direct_required: true
+      inbound_stream_mode_required: true
+    email:
+      outbound_smtp_required: true
+      inbound_imap_polling_required: true
 
 tooling:
   must_preserve_tool_name_and_args_contract: true

@@ -1,4 +1,5 @@
 import type { NanobotConfig } from '../config/schema.js';
+import type { InboundMessage } from '../bus/index.js';
 
 /**
  * 当前支持的通道名称。
@@ -98,6 +99,15 @@ export interface ChannelInboundPayload {
  * 通道配置提取结果。
  */
 export type ChannelConfig = ChannelConfigMap[ChannelName];
+
+/**
+ * 通道运行时上下文：用于发布入站消息与共享运行参数。
+ */
+export interface ChannelRuntimeContext {
+  publishInbound: (message: InboundMessage) => Promise<void>;
+  mediaRootDir: string;
+  groqApiKey?: string;
+}
 
 /**
  * 通过最小接口解耦 AgentLoop 与 ChannelManager。

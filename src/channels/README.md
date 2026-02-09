@@ -6,9 +6,14 @@
 ## 核心功能
 - 定义通道基类与六通道实现（`telegram/discord/feishu/whatsapp/dingtalk/email`）。
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
-- 提供 `startAll()/stopAll()` 运行态生命周期，统一管理通道启停。
-- 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与语音转写标记）。
-- Telegram/Discord/Feishu/WhatsApp 具备真实发送链路（凭据不可用时按规范回退本地记录并输出结构化日志）。
+- 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
+- Telegram：HTTP 发送 + long polling 入站 + 媒体下载 + 语音转写（可选 Groq）。
+- Discord：REST 发送 + Gateway 入站 + 附件下载 + 音频转写（可选 Groq）。
+- Feishu：OpenAPI 发送 + 官方 Node SDK `WSClient` 长连接入站。
+- WhatsApp：bridge WebSocket 入站/出站双向链路。
+- DingTalk：Stream SDK 入站 + OpenAPI 出站。
+- Email：IMAP 轮询入站 + SMTP 出站。
+- 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
 - 统一收敛为“收消息 -> agent -> 回消息”闭环。
 
 ## 关键类与函数
@@ -19,4 +24,4 @@
 - `getChannelConfig()`
 
 ## Keywords
-telegram, discord, feishu, whatsapp, dingtalk, email, media pipeline, allowFrom, channel manager, inbound outbound, runtime transport
+telegram, discord, feishu, whatsapp, dingtalk, email, long polling, websocket, imap, smtp, media pipeline, transcription, allowFrom, channel manager, inbound outbound

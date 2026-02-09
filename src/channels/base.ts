@@ -1,6 +1,6 @@
-import { logInfo } from '../utils/logger.js';
+import { logInfo, logWarn } from '../utils/logger.js';
 import type { InboundMessage, OutboundMessage } from '../bus/index.js';
-import type { ChannelConfig, ChannelInboundPayload, ChannelName } from './types.js';
+import type { ChannelConfig, ChannelInboundPayload, ChannelName, ChannelRuntimeContext } from './types.js';
 
 /**
  * 通道适配器基础类：封装 allowFrom、标准化入站和记录出站。
@@ -9,6 +9,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   readonly name: ChannelName;
   protected readonly config: TConfig;
   private readonly sentMessages: OutboundMessage[] = [];
+  protected runtimeContext: ChannelRuntimeContext | null = null;
   private running = false;
 
   /**
@@ -29,7 +30,10 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   /**
    * 启动通道运行态。
    */
-  async start(): Promise<void> {
+  async start(runtimeContext?: ChannelRuntimeContext): Promise<void> {
+    if (runtimeContext) {
+      this.runtimeContext = runtimeContext;
+    }
     this.running = true;
     logInfo({
       module: `channels.${this.name}`,
@@ -42,6 +46,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
    */
   async stop(): Promise<void> {
     this.running = false;
+    this.runtimeContext = null;
     logInfo({
       module: `channels.${this.name}`,
       action: 'runtime_stopped',
@@ -62,7 +67,17 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
     if (this.config.allowFrom.length === 0) {
       return true;
     }
-    return this.config.allowFrom.includes(senderId);
+    if (this.config.allowFrom.includes(senderId)) {
+      return true;
+    }
+    if (senderId.includes('|')) {
+      return senderId
+        .split('|')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
+        .some((item) => this.config.allowFrom.includes(item));
+    }
+    return false;
   }
 
   /**
@@ -115,5 +130,33 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
    */
   protected recordSentMessage(message: OutboundMessage): void {
     this.sentMessages.push(message);
+  }
+
+  /**
+   * 发布入站 payload 到统一总线。
+   */
+  protected async publishInbound(payload: ChannelInboundPayload): Promise<void> {
+    if (!this.runtimeContext) {
+      logWarn({
+        module: `channels.${this.name}`,
+        action: 'inbound_drop_no_runtime_context',
+      });
+      return;
+    }
+    await this.runtimeContext.publishInbound(this.toInbound(payload));
+  }
+
+  /**
+   * 获取媒体目录根路径。
+   */
+  protected getMediaRootDir(): string {
+    return this.runtimeContext?.mediaRootDir ?? '~/.nanobot/media';
+  }
+
+  /**
+   * 获取语音转写 API Key（若存在）。
+   */
+  protected getGroqApiKey(): string {
+    return this.runtimeContext?.groqApiKey ?? '';
   }
 }

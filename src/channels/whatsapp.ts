@@ -3,10 +3,10 @@ import WebSocket from 'ws';
 import type { OutboundMessage } from '../bus/index.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
-import type { WhatsAppChannelConfig } from './types.js';
+import type { ChannelRuntimeContext, WhatsAppChannelConfig } from './types.js';
 
 /**
- * WhatsApp 通道实现：通过上游同款 bridge WebSocket 发送消息。
+ * WhatsApp 通道实现：通过上游同款 bridge WebSocket 收发消息。
  */
 export class WhatsAppChannel extends BaseChannelAdapter<WhatsAppChannelConfig> {
   private socket: WebSocket | null = null;
@@ -16,15 +16,42 @@ export class WhatsAppChannel extends BaseChannelAdapter<WhatsAppChannelConfig> {
   }
 
   /**
-   * 启动时尝试连接 bridge，但失败不阻塞进程。
+   * 启动 bridge 长连接并处理入站事件。
    */
-  async start(): Promise<void> {
-    await super.start();
-    await this.ensureConnected();
+  async start(runtimeContext?: ChannelRuntimeContext): Promise<void> {
+    await super.start(runtimeContext);
+    const bridgeUrl = this.config.bridgeUrl.trim();
+    if (!bridgeUrl) {
+      logWarn({
+        module: 'channels.whatsapp',
+        action: 'runtime_not_started',
+        detail: 'reason=missing_bridge_url',
+      });
+      await super.stop();
+      return;
+    }
+
+    while (this.isRunning()) {
+      try {
+        await this.runBridgeSession(bridgeUrl);
+      } catch (error) {
+        logWarn({
+          module: 'channels.whatsapp',
+          action: 'bridge_session_failed',
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
+      if (!this.isRunning()) {
+        break;
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 3000);
+      });
+    }
   }
 
   /**
-   * 停止时关闭 bridge 连接。
+   * 停止 bridge 连接。
    */
   async stop(): Promise<void> {
     if (this.socket) {
@@ -50,8 +77,7 @@ export class WhatsAppChannel extends BaseChannelAdapter<WhatsAppChannelConfig> {
       return;
     }
 
-    const connected = await this.ensureConnected();
-    if (!connected || !this.socket || this.socket.readyState !== WebSocket.OPEN) {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
       this.recordSentMessage(message);
       logWarn({
         module: 'channels.whatsapp',
@@ -90,41 +116,89 @@ export class WhatsAppChannel extends BaseChannelAdapter<WhatsAppChannelConfig> {
   }
 
   /**
-   * 建立或复用 bridge 连接。
+   * 执行单次 bridge 会话。
    */
-  private async ensureConnected(): Promise<boolean> {
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      return true;
-    }
-
-    const bridgeUrl = this.config.bridgeUrl.trim();
-    if (!bridgeUrl) {
-      return false;
-    }
-
-    return await new Promise<boolean>((resolve) => {
+  private async runBridgeSession(bridgeUrl: string): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
       const socket = new WebSocket(bridgeUrl);
-      const onOpen = (): void => {
-        socket.off('error', onError);
-        this.socket = socket;
-        socket.on('close', () => {
-          if (this.socket === socket) {
-            this.socket = null;
-          }
+      this.socket = socket;
+
+      socket.on('open', () => {
+        logInfo({
+          module: 'channels.whatsapp',
+          action: 'bridge_connected',
         });
-        resolve(true);
-      };
-      const onError = (): void => {
-        socket.off('open', onOpen);
-        try {
-          socket.close();
-        } catch {
-          // ignore
-        }
-        resolve(false);
-      };
-      socket.once('open', onOpen);
-      socket.once('error', onError);
+      });
+
+      socket.on('message', async (raw) => {
+        await this.handleBridgeMessage(raw.toString());
+      });
+
+      socket.on('close', () => {
+        this.socket = null;
+        resolve();
+      });
+
+      socket.on('error', (error) => {
+        this.socket = null;
+        reject(error);
+      });
+    });
+  }
+
+  /**
+   * 处理 bridge 入站消息。
+   */
+  private async handleBridgeMessage(raw: string): Promise<void> {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      return;
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      return;
+    }
+
+    const payload = parsed as Record<string, unknown>;
+    const type = typeof payload.type === 'string' ? payload.type : '';
+
+    if (type === 'status') {
+      const status = typeof payload.status === 'string' ? payload.status : 'unknown';
+      logInfo({
+        module: 'channels.whatsapp',
+        action: 'bridge_status',
+        detail: `status=${status}`,
+      });
+      return;
+    }
+
+    if (type !== 'message') {
+      return;
+    }
+
+    const senderRaw = typeof payload.sender === 'string' ? payload.sender : '';
+    const phoneRaw = typeof payload.pn === 'string' ? payload.pn : '';
+    const sender = phoneRaw || senderRaw;
+    if (!sender) {
+      return;
+    }
+    const senderId = sender.includes('@') ? sender.split('@')[0] ?? sender : sender;
+    if (!this.isAllowedSender(senderId)) {
+      return;
+    }
+
+    const contentRaw = typeof payload.content === 'string' ? payload.content : '';
+    const content = contentRaw || '[empty message]';
+    await this.publishInbound({
+      senderId,
+      chatId: senderRaw || sender,
+      content,
+      metadata: {
+        messageId: typeof payload.id === 'string' ? payload.id : undefined,
+        timestamp: payload.timestamp,
+        isGroup: payload.isGroup === true,
+      },
     });
   }
 }

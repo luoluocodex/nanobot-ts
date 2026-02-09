@@ -1,6 +1,9 @@
+import os from 'node:os';
+import path from 'node:path';
+
 import { MessageBus, toSessionKey, type InboundMediaItem, type OutboundMessage } from '../bus/index.js';
 import type { NanobotConfig } from '../config/schema.js';
-import { logInfo, logWarn } from '../utils/logger.js';
+import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import {
   DingTalkChannel,
@@ -21,6 +24,7 @@ export class ChannelManager {
   private readonly agentProcessor: ChannelAgentProcessor;
   private readonly bus: MessageBus;
   private readonly adapters = new Map<ChannelName, BaseChannelAdapter>();
+  private readonly runtimeTasks = new Map<ChannelName, Promise<void>>();
 
   /**
    * 初始化通道管理器。
@@ -81,7 +85,29 @@ export class ChannelManager {
       if (!adapter.isEnabled()) {
         continue;
       }
-      await adapter.start();
+      if (this.runtimeTasks.has(name)) {
+        continue;
+      }
+      const task = adapter
+        .start({
+          publishInbound: async (message) => {
+            await this.bus.publishInbound(message);
+          },
+          mediaRootDir: path.join(os.homedir(), '.nanobot', 'media'),
+          groqApiKey: this.config.providers.groq.apiKey,
+        })
+        .catch((error) => {
+          logError({
+            module: 'channels.manager',
+            action: 'channel_runtime_failed',
+            errorType: error instanceof Error ? error.name : 'UnknownError',
+            detail: `channel=${name}`,
+          });
+        })
+        .finally(() => {
+          this.runtimeTasks.delete(name);
+        });
+      this.runtimeTasks.set(name, task);
       logInfo({
         module: 'channels.manager',
         action: 'channel_started',
@@ -104,6 +130,10 @@ export class ChannelManager {
         action: 'channel_stopped',
         detail: `channel=${name}`,
       });
+    }
+    const tasks = [...this.runtimeTasks.values()];
+    if (tasks.length > 0) {
+      await Promise.allSettled(tasks);
     }
   }
 
