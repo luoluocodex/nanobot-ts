@@ -60,11 +60,19 @@
 - scope: channels
   py_glob:
     - "nanobot/channels/**"
-    - "bridge/**"
   ts_glob:
     - "src/channels/**"
+  status: done
+  parity:
+    - "telegram/discord/feishu/whatsapp inbound and outbound contract"
+    - "phase4 completed: ChannelManager + bus integration + allowFrom/session isolation"
+
+- scope: gateway
+  py_glob:
+    - "bridge/**"
+  ts_glob:
     - "src/gateway/**"
   status: pending
   parity:
-    - "telegram/discord/feishu/whatsapp inbound and outbound contract"
-    - "gateway websocket events and heartbeat/error behavior"
+    - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
+    - "currently phase0 placeholder; implementation planned in later phase"

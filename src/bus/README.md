@@ -1,14 +1,16 @@
 # src/bus
 
 ## 目录职责
-`bus` 目录用于统一入站/出站消息协议与事件分发。当前阶段为占位实现。
+`bus` 目录提供统一消息协议与发布订阅机制，作为通道与 agent 的解耦层。
 
 ## 核心功能
-- 预留统一消息总线入口。
-- 作为多通道与 agent 的解耦层。
+- 定义标准 `InboundMessage` 与 `OutboundMessage`。
+- 提供 `MessageBus` 处理入站/出站事件订阅与发布。
+- 提供 `toSessionKey()` 统一会话 key 推导。
 
-## 关键函数
-- `busModuleStatus()`：返回当前模块阶段状态。
+## 关键类与函数
+- `MessageBus`
+- `toSessionKey()`
 
 ## Keywords
-message bus, inbound message, outbound message, event routing, placeholder
+message bus, inbound message, outbound message, session key, pub-sub

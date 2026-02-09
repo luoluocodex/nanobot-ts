@@ -1,6 +1,9 @@
-/**
- * Channels 子系统占位模块。
- */
-export function channelsModuleStatus(): string {
-  return 'phase0-placeholder';
-}
+export { ChannelManager } from './manager.js';
+export { BaseChannelAdapter } from './base.js';
+export {
+  TelegramChannelAdapter,
+  DiscordChannelAdapter,
+  FeishuChannelAdapter,
+  WhatsAppChannelAdapter,
+} from './adapters.js';
+export type { ChannelName, ChannelInboundPayload, ChannelAgentProcessor, ChannelStatus } from './types.js';

@@ -77,6 +77,24 @@ message_bus:
   isolation_keys:
     - "sessionId"
     - "chatId"
+  inbound_required_fields:
+    - "channel"
+    - "senderId"
+    - "chatId"
+    - "content"
+  outbound_required_fields:
+    - "channel"
+    - "chatId"
+    - "content"
+
+channels:
+  required:
+    - "telegram"
+    - "discord"
+    - "feishu"
+    - "whatsapp"
+  allow_from:
+    must_be_enforced: true
 
 tooling:
   must_preserve_tool_name_and_args_contract: true

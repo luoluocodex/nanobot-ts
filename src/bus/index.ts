@@ -1,6 +1,3 @@
-/**
- * 消息总线占位模块。
- */
-export function busModuleStatus(): string {
-  return 'phase0-placeholder';
-}
+export { MessageBus } from './message-bus.js';
+export type { InboundMessage, OutboundMessage } from './types.js';
+export { toSessionKey } from './types.js';
