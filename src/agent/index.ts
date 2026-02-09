@@ -1,3 +1,5 @@
 export { AgentLoop } from './loop.js';
 export { SubagentManager } from './subagent.js';
+export { ContextBuilder } from './context.js';
+export { MemoryStore } from './memory.js';
 export type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';

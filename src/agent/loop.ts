@@ -10,6 +10,7 @@ import {
   type ToolRegistry,
 } from '../tools/index.js';
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
+import { ContextBuilder } from './context.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 /**
@@ -45,6 +46,7 @@ export class AgentLoop {
   private readonly maxToolIterations: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
   private readonly subagentManager: SubagentManager;
+  private readonly contextBuilder: ContextBuilder;
 
   /**
    * 初始化 AgentLoop。
@@ -69,6 +71,13 @@ export class AgentLoop {
         fetchImpl: this.fetchImpl,
       });
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
+    if (options.contextBuilder) {
+      this.contextBuilder = options.contextBuilder;
+    } else if (options.memoryStore) {
+      this.contextBuilder = new ContextBuilder(this.workspacePath, { memoryStore: options.memoryStore });
+    } else {
+      this.contextBuilder = new ContextBuilder(this.workspacePath);
+    }
     this.subagentManager =
       options.subagentManager ??
       new SubagentManager({
@@ -165,7 +174,7 @@ export class AgentLoop {
     try {
       const response = await client.chat({
         model: resolvedProvider.model,
-        messages: this.buildConversationMessages(session.getHistory()),
+        messages: await this.buildConversationMessages(session.getHistory(), sessionKey),
         tool_choice: 'none',
         max_tokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
@@ -227,33 +236,18 @@ export class AgentLoop {
   }
 
   /**
-   * 构造系统提示词。
-   * 该提示词定义 agent 的行为边界与输出风格。
-   */
-  private buildSystemPrompt(): string {
-    return [
-      'You are nanobot-ts agent.',
-      'Use tools when they are required to complete user requests.',
-      `Workspace path: ${this.workspacePath}`,
-      'Always return concise and structured outputs.',
-    ].join('\n');
-  }
-
-  /**
    * 将会话历史转换为 OpenAI-compatible 消息数组。
    *
    * @param history 会话历史（role + content）
-   * @returns 包含系统提示词的完整上下文
+   * @param sessionKey 会话键（channel:chatId）
+   * @returns 包含 system prompt 的完整上下文
    */
-  private buildConversationMessages(history: Array<{ role: string; content: string }>): OpenAICompatMessage[] {
-    // 每轮都从系统提示词开始，确保模型具备稳定行为边界。
-    const messages: OpenAICompatMessage[] = [{ role: 'system', content: this.buildSystemPrompt() }];
-    for (const item of history) {
-      if (item.role === 'system' || item.role === 'user' || item.role === 'assistant' || item.role === 'tool') {
-        messages.push({ role: item.role, content: item.content });
-      }
-    }
-    return messages;
+  private async buildConversationMessages(
+    history: Array<{ role: string; content: string }>,
+    sessionKey: string,
+  ): Promise<OpenAICompatMessage[]> {
+    const { channel, chatId } = parseSessionKey(sessionKey);
+    return await this.contextBuilder.buildConversationMessages(history, { channel, chatId });
   }
 
   /**
@@ -283,7 +277,7 @@ export class AgentLoop {
     const session = await this.sessionManager.getOrCreate(sessionKey);
     session.addMessage('user', input);
 
-    const conversationMessages = this.buildConversationMessages(session.getHistory());
+    const conversationMessages = await this.buildConversationMessages(session.getHistory(), sessionKey);
     const toolDefinitions = this.toolRegistry.getDefinitions();
     const toolTraces: AgentToolCallTrace[] = [];
 

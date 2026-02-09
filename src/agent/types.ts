@@ -3,6 +3,8 @@ import type { OutboundMessage } from '../bus/index.js';
 import type { ResolvedProvider } from '../providers/types.js';
 import type { ToolExecutionResult } from '../tools/index.js';
 import type { SubagentManager } from './subagent.js';
+import type { ContextBuilder } from './context.js';
+import type { MemoryStore } from './memory.js';
 
 /**
  * AgentLoop 初始化参数。
@@ -18,6 +20,8 @@ export interface AgentLoopOptions {
   maxToolIterations?: number;
   publishOutbound?: (message: OutboundMessage) => Promise<void>;
   subagentManager?: SubagentManager;
+  contextBuilder?: ContextBuilder;
+  memoryStore?: MemoryStore;
 }
 
 /**

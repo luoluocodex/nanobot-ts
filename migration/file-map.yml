@@ -151,19 +151,15 @@ scopes:
       - upstream: "nanobot/agent/context.py"
         ts:
           - "src/agent/context.ts"
-        state: missing
-        severity: blocking
-        target_date: 2026-02-16
-        diff_type: one_to_one
-        note: "Context builder is still inlined into loop and onboard/template flow"
+        state: done
+        diff_type: rename
+        note: "ContextBuilder introduced and wired into AgentLoop message assembly"
       - upstream: "nanobot/agent/memory.py"
         ts:
           - "src/agent/memory.ts"
-        state: missing
-        severity: blocking
-        target_date: 2026-02-16
-        diff_type: one_to_one
-        note: "MemoryStore class has not been extracted into standalone agent module"
+        state: done
+        diff_type: rename
+        note: "MemoryStore introduced with daily and long-term memory operations"
       - upstream: "nanobot/agent/skills.py"
         ts:
           - "src/agent/skills.ts"
