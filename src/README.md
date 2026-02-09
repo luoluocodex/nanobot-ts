@@ -10,6 +10,7 @@
 - 提供 OpenAI-compatible Provider 解析能力。
 - 提供 AgentLoop + Tools 执行闭环。
 - 提供四通道接入与统一消息总线闭环。
+- 提供 gateway WebSocket 事件桥接与心跳/错误事件协议。
 
 ## 关键模块
 - `cli/`：命令行入口与命令注册。
@@ -19,8 +20,9 @@
 - `tools/`：工具注册与实现。
 - `channels/`：四通道适配器与管理器。
 - `bus/`：统一消息协议与事件总线。
+- `gateway/`：WebSocket 网关事件桥接实现。
 - `session/`：会话 JSONL 持久化。
 - `cron/`：定时任务存储与管理。
 
 ## Keywords
-nanobot-ts, cli, config, providers, agent loop, tools, channels, message bus, session, cron
+nanobot-ts, cli, config, providers, agent loop, tools, channels, gateway websocket, message bus, session, cron

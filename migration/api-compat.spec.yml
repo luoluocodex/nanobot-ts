@@ -70,6 +70,22 @@ gateway_ws:
     - "outbound_message"
     - "heartbeat"
     - "error"
+  inbound_required_fields:
+    - "channel"
+    - "senderId"
+    - "chatId"
+    - "content"
+  outbound_required_fields:
+    - "channel"
+    - "chatId"
+    - "content"
+  heartbeat_required_fields:
+    - "intervalMs"
+    - "serverTime"
+  error_required_fields:
+    - "code"
+    - "type"
+    - "message"
 
 message_bus:
   must_preserve_inbound_schema: true

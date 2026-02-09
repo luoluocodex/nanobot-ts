@@ -72,7 +72,7 @@
     - "bridge/**"
   ts_glob:
     - "src/gateway/**"
-  status: pending
+  status: done
   parity:
     - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
-    - "currently phase0 placeholder; implementation planned in later phase"
+    - "phase4 completed: GatewayServer websocket bridge + bus outbound broadcast + heartbeat/error contract"
