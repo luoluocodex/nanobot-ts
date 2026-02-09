@@ -529,16 +529,12 @@ scopes:
       - upstream: "core_agent_lines.sh"
         ts:
           - "scripts/core_agent_lines.sh"
-        state: missing
-        severity: warning
-        target_date: 2026-02-22
+        state: done
         diff_type: one_to_one
       - upstream: "COMMUNICATION.md"
         ts:
           - "COMMUNICATION.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-22
+        state: done
         diff_type: one_to_one
     ts_only:
       - ts: ".github/workflows/upstream-drift.yml"
