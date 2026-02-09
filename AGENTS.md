@@ -47,6 +47,7 @@
 - 统一 OpenAI-compatible
 - Qwen 固定 `.../v1/chat/completions`
 - 不新增 Qwen 私有协议分支
+- `LiteLLMProvider` 作为特殊处理：优先采用维护活跃的 Node.js 多 Provider SDK 实现统一接口；仅在不满足契约时回退到自建 OpenAI-compatible 客户端实现。
 
 ### 2.5 分层红线
 - `src/config`：schema/加载/默认值/迁移
@@ -91,6 +92,7 @@
 ### 3.2 新增/调整 Provider
 - 只在 `src/providers` 扩展
 - 保持 OpenAI-compatible
+- `LiteLLMProvider` 允许按 2.4 特殊规则实现（SDK 优先）
 - 补齐 tool_calls/streaming 归一化测试
 - 更新契约与映射
 

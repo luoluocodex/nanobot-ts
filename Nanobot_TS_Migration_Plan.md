@@ -11,7 +11,7 @@
 1. 上游仓库：`HKUDS/nanobot`
 2. 基线 commit：`cbca6297d61b71039a6b9a3b6e9090fb98b02b60`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
-4. Provider 路线：统一 OpenAI-compatible
+4. Provider 路线：统一 OpenAI-compatible（`LiteLLMProvider` 允许按“Node 多 Provider SDK 优先”规则实现）
 5. Qwen 固定 endpoint：`/v1/chat/completions`
 6. 治理文件：
    - `migration/baseline.json`

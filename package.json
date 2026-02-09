@@ -24,7 +24,9 @@
     "drift:check": "bash migration/scripts/check-upstream-drift.sh"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^2.0.28",
     "@larksuiteoapi/node-sdk": "^1.58.0",
+    "ai": "^6.0.77",
     "commander": "^12.1.0",
     "dingtalk-stream-sdk-nodejs": "^2.0.4",
     "imapflow": "^1.2.9",

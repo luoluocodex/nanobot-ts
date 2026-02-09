@@ -99,7 +99,7 @@ scopes:
           - "src/providers/litellm-provider.ts"
         state: done
         diff_type: rename
-        note: "Same provider entry semantics, implemented via OpenAI-compatible runtime"
+        note: "Same provider entry semantics, implemented via Node multi-provider SDK (ai + openai-compatible provider)"
       - upstream: "nanobot/providers/transcription.py"
         ts:
           - "src/providers/transcription.ts"
