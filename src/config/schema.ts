@@ -8,6 +8,11 @@ const ProviderConfigSchema = z
   })
   .passthrough();
 
+const GeminiProviderConfigSchema = ProviderConfigSchema.extend({
+  project: z.string().default(''),
+  location: z.string().default('us-central1'),
+}).passthrough();
+
 const ChannelBasicSchema = z
   .object({
     enabled: z.boolean().default(false),
@@ -91,7 +96,7 @@ const NanobotConfigSchema = z
         zhipu: ProviderConfigSchema.default({}),
         dashscope: ProviderConfigSchema.default({}),
         vllm: ProviderConfigSchema.default({}),
-        gemini: ProviderConfigSchema.default({}),
+        gemini: GeminiProviderConfigSchema.default({}),
         moonshot: ProviderConfigSchema.default({}),
         aihubmix: ProviderConfigSchema.default({}),
       })

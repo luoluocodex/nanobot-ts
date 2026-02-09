@@ -1,72 +1,106 @@
 import type { NanobotConfig } from '../config/schema.js';
 import { logInfo } from '../utils/logger.js';
-import type { ProviderConfigEntry, ProviderKey, ProviderSpec, ResolvedProvider } from './types.js';
+import type {
+  ProviderConfigEntry,
+  ProviderKey,
+  ProviderModelOverride,
+  ProviderSpec,
+  ResolvedProvider,
+} from './types.js';
 
 const PROVIDER_SPECS: ProviderSpec[] = [
   {
     name: 'openrouter',
     logicalName: 'openrouter',
+    providerKind: 'openrouter',
     keywords: ['openrouter'],
     isGateway: true,
     defaultApiBase: 'https://openrouter.ai/api/v1',
     detectByApiKeyPrefix: 'sk-or-',
     detectByApiBaseKeyword: 'openrouter',
-  },
-  {
-    name: 'dashscope',
-    logicalName: 'dashscope_qwen',
-    keywords: ['qwen', 'dashscope'],
-    defaultApiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  },
-  {
-    name: 'vllm',
-    logicalName: 'vllm',
-    keywords: ['vllm'],
-    isLocal: true,
-    defaultApiBase: 'http://localhost:8000/v1',
+    litellmPrefix: 'openrouter',
+    skipPrefixes: [],
   },
   {
     name: 'aihubmix',
     logicalName: 'local_gateway',
+    providerKind: 'openai_compat',
     keywords: ['aihubmix'],
     isGateway: true,
     defaultApiBase: 'https://aihubmix.com/v1',
     detectByApiBaseKeyword: 'aihubmix',
+    litellmPrefix: 'openai',
+    stripModelPrefix: true,
+  },
+  {
+    name: 'dashscope',
+    logicalName: 'dashscope_qwen',
+    providerKind: 'openai_compat',
+    keywords: ['qwen', 'dashscope'],
+    defaultApiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    litellmPrefix: 'dashscope',
+    skipPrefixes: ['dashscope/', 'openrouter/'],
+  },
+  {
+    name: 'vllm',
+    logicalName: 'vllm',
+    providerKind: 'openai_compat',
+    keywords: ['vllm'],
+    isLocal: true,
+    defaultApiBase: 'http://localhost:8000/v1',
+    litellmPrefix: 'hosted_vllm',
   },
   {
     name: 'openai',
     logicalName: 'openai',
+    providerKind: 'openai_compat',
     keywords: ['gpt', 'openai'],
   },
   {
     name: 'anthropic',
     logicalName: 'anthropic',
+    providerKind: 'anthropic',
     keywords: ['claude', 'anthropic'],
   },
   {
     name: 'deepseek',
     logicalName: 'deepseek',
+    providerKind: 'openai_compat',
     keywords: ['deepseek'],
+    litellmPrefix: 'deepseek',
+    skipPrefixes: ['deepseek/'],
   },
   {
     name: 'gemini',
     logicalName: 'gemini',
+    providerKind: 'gemini_vertex',
     keywords: ['gemini'],
   },
   {
     name: 'moonshot',
     logicalName: 'moonshot',
+    providerKind: 'openai_compat',
     keywords: ['moonshot', 'kimi'],
+    defaultApiBase: 'https://api.moonshot.ai/v1',
+    litellmPrefix: 'moonshot',
+    skipPrefixes: ['moonshot/', 'openrouter/'],
+    modelOverrides: [{ pattern: 'kimi-k2.5', overrides: { temperature: 1.0 } }],
   },
   {
     name: 'zhipu',
     logicalName: 'zhipu',
+    providerKind: 'openai_compat',
     keywords: ['zhipu', 'glm', 'zai'],
+    litellmPrefix: 'zai',
+    skipPrefixes: ['zhipu/', 'zai/', 'openrouter/', 'hosted_vllm/'],
   },
   {
     name: 'groq',
     logicalName: 'groq',
+    providerKind: 'openai_compat',
     keywords: ['groq'],
+    litellmPrefix: 'groq',
+    skipPrefixes: ['groq/'],
   },
 ];
 
@@ -87,8 +121,12 @@ function isLocalGatewayBase(apiBase: string | null | undefined): boolean {
   );
 }
 
-function normalizeBaseURL(baseURL: string): string {
-  return baseURL.replace(/\/$/, '');
+function normalizeBaseURL(baseURL: string | undefined): string | undefined {
+  if (!baseURL) {
+    return undefined;
+  }
+  const normalized = baseURL.trim().replace(/\/$/, '');
+  return normalized || undefined;
 }
 
 function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
@@ -102,16 +140,62 @@ function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
   return headers;
 }
 
-function getProviderEntry(
-  config: NanobotConfig,
-  key: ProviderKey,
-): ProviderConfigEntry | undefined {
+function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
   const entry = config.providers[key] as ProviderConfigEntry | undefined;
   return entry;
 }
 
+function normalizeModelForKind(spec: ProviderSpec, model: string): string {
+  if (spec.providerKind === 'openrouter') {
+    return model.replace(/^openrouter\//, '');
+  }
+  if (spec.providerKind === 'anthropic') {
+    return model.replace(/^anthropic\//, '');
+  }
+  if (spec.providerKind === 'gemini_vertex') {
+    return model.replace(/^gemini\//, '');
+  }
+  return applyLitellmModelRules(spec, model);
+}
+
+function applyLitellmModelRules(spec: ProviderSpec, model: string): string {
+  let result = model;
+  if (spec.stripModelPrefix) {
+    result = result.split('/').pop() ?? result;
+  }
+
+  const litellmPrefix = spec.litellmPrefix ?? '';
+  if (!litellmPrefix) {
+    return result;
+  }
+
+  const skipPrefixes = spec.skipPrefixes ?? [];
+  if (result.startsWith(`${litellmPrefix}/`) || skipPrefixes.some((prefix) => result.startsWith(prefix))) {
+    return result;
+  }
+
+  return `${litellmPrefix}/${result}`;
+}
+
+function resolveModelOverrides(spec: ProviderSpec, model: string): Record<string, unknown> {
+  const overrides = spec.modelOverrides ?? [];
+  const loweredModel = model.toLowerCase();
+
+  for (const override of overrides) {
+    if (matchesModelOverride(override, loweredModel)) {
+      return { ...override.overrides };
+    }
+  }
+
+  return {};
+}
+
+function matchesModelOverride(override: ProviderModelOverride, loweredModel: string): boolean {
+  return loweredModel.includes(override.pattern.toLowerCase());
+}
+
 /**
- * Provider 解析器：将配置与模型解析为可直接调用 OpenAI-compatible API 的连接参数。
+ * Provider 解析器：将配置与模型解析为可直接调用的连接参数。
  */
 export class ProviderRegistry {
   private readonly config: NanobotConfig;
@@ -134,15 +218,62 @@ export class ProviderRegistry {
     return model ?? this.getDefaultModel();
   }
 
+  private toResolvedProvider(
+    spec: ProviderSpec,
+    entry: ProviderConfigEntry,
+    model: string,
+    source: ResolvedProvider['source'],
+    logicalName = spec.logicalName,
+  ): ResolvedProvider {
+    const resolvedModel = normalizeModelForKind(spec, model);
+    const modelOverrides = resolveModelOverrides(spec, resolvedModel);
+    const baseURL = normalizeBaseURL(entry.apiBase ?? spec.defaultApiBase);
+
+    const settings: Record<string, unknown> = {
+      ...entry,
+      extraHeaders: entry.extraHeaders ?? {},
+    };
+
+    if (spec.name === 'gemini') {
+      settings.project = typeof entry.project === 'string' ? entry.project : '';
+      settings.location =
+        typeof entry.location === 'string' && entry.location.trim().length > 0
+          ? entry.location
+          : 'us-central1';
+    }
+
+    const resolved: ResolvedProvider = {
+      name: spec.name,
+      logicalName,
+      model,
+      resolvedModel,
+      apiKey: entry.apiKey,
+      headers: buildHeaders(entry),
+      configKey: spec.name,
+      source,
+      providerKind: spec.providerKind,
+      modelOverrides,
+      settings,
+    };
+
+    if (baseURL) {
+      resolved.baseURL = baseURL;
+    }
+
+    return resolved;
+  }
+
   private detectGateway(model: string): ResolvedProvider | null {
     for (const spec of PROVIDER_SPECS) {
       if (!spec.isGateway) {
         continue;
       }
+
       const entry = getProviderEntry(this.config, spec.name);
       if (!isConfiguredProvider(entry)) {
         continue;
       }
+
       const byKeyPrefix = spec.detectByApiKeyPrefix && entry.apiKey.startsWith(spec.detectByApiKeyPrefix);
       const byBaseKeyword =
         spec.detectByApiBaseKeyword &&
@@ -150,22 +281,10 @@ export class ProviderRegistry {
         entry.apiBase.toLowerCase().includes(spec.detectByApiBaseKeyword);
 
       if (byKeyPrefix || byBaseKeyword) {
-        const baseURL = normalizeBaseURL(entry.apiBase ?? spec.defaultApiBase ?? '');
-        if (!baseURL) {
-          continue;
-        }
-        return {
-          name: spec.name,
-          logicalName: spec.logicalName,
-          model,
-          apiKey: entry.apiKey,
-          baseURL,
-          headers: buildHeaders(entry),
-          configKey: spec.name,
-          source: 'gateway_detect',
-        };
+        return this.toResolvedProvider(spec, entry, model, 'gateway_detect');
       }
     }
+
     return null;
   }
 
@@ -178,17 +297,10 @@ export class ProviderRegistry {
       if (!isLocalGatewayBase(entry.apiBase)) {
         continue;
       }
-      return {
-        name: spec.name,
-        logicalName: 'local_gateway',
-        model,
-        apiKey: entry.apiKey,
-        baseURL: normalizeBaseURL(entry.apiBase!),
-        headers: buildHeaders(entry),
-        configKey: spec.name,
-        source: 'local_gateway',
-      };
+
+      return this.toResolvedProvider(spec, entry, model, 'local_gateway', 'local_gateway');
     }
+
     return null;
   }
 
@@ -202,49 +314,27 @@ export class ProviderRegistry {
       if (!spec.keywords.some((keyword) => lower.includes(keyword))) {
         continue;
       }
-      const baseURL = normalizeBaseURL(entry.apiBase ?? spec.defaultApiBase ?? '');
-      if (!baseURL) {
-        continue;
-      }
-      return {
-        name: spec.name,
-        logicalName: spec.logicalName,
-        model,
-        apiKey: entry.apiKey,
-        baseURL,
-        headers: buildHeaders(entry),
-        configKey: spec.name,
-        source: 'model_match',
-      };
+      return this.toResolvedProvider(spec, entry, model, 'model_match');
     }
+
     return null;
   }
 
   private resolveFallback(model: string): ResolvedProvider | null {
-    const priority: ProviderKey[] = ['openrouter', 'dashscope', 'vllm', 'openai'];
+    const priority: ProviderKey[] = ['openrouter', 'dashscope', 'vllm', 'openai', 'anthropic', 'gemini'];
+
     for (const key of priority) {
-      const entry = getProviderEntry(this.config, key);
-      if (!isConfiguredProvider(entry)) {
-        continue;
-      }
       const spec = PROVIDER_SPECS.find((item) => item.name === key);
       if (!spec) {
         continue;
       }
-      const baseURL = normalizeBaseURL(entry.apiBase ?? spec.defaultApiBase ?? '');
-      if (!baseURL) {
+
+      const entry = getProviderEntry(this.config, key);
+      if (!isConfiguredProvider(entry)) {
         continue;
       }
-      return {
-        name: spec.name,
-        logicalName: spec.logicalName,
-        model,
-        apiKey: entry.apiKey,
-        baseURL,
-        headers: buildHeaders(entry),
-        configKey: spec.name,
-        source: 'fallback',
-      };
+
+      return this.toResolvedProvider(spec, entry, model, 'fallback');
     }
 
     for (const spec of PROVIDER_SPECS) {
@@ -252,20 +342,7 @@ export class ProviderRegistry {
       if (!isConfiguredProvider(entry)) {
         continue;
       }
-      const baseURL = normalizeBaseURL(entry.apiBase ?? spec.defaultApiBase ?? '');
-      if (!baseURL) {
-        continue;
-      }
-      return {
-        name: spec.name,
-        logicalName: spec.logicalName,
-        model,
-        apiKey: entry.apiKey,
-        baseURL,
-        headers: buildHeaders(entry),
-        configKey: spec.name,
-        source: 'fallback',
-      };
+      return this.toResolvedProvider(spec, entry, model, 'fallback');
     }
 
     return null;

@@ -8,7 +8,7 @@
 - 提供顶层 `index.ts` 统一导出入口（对齐上游 `nanobot/__init__.py` 语义）。
 - 维护配置加载、迁移、环境变量覆盖与持久化。
 - 提供上游兼容的数据层（`sessions/*.jsonl`、`cron/jobs.json`）。
-- 提供 OpenAI-compatible Provider 解析能力。
+- 提供 Provider 原生优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底的解析与调用能力。
 - 提供 AgentLoop + Tools（含 `message/spawn`）执行闭环。
 - 提供内置技能目录与技能文档加载基础能力（`src/skills`）。
 - 提供六通道接入与统一消息总线闭环。
@@ -18,7 +18,7 @@
 ## 关键模块
 - `cli/`：命令行入口与命令注册。
 - `config/`：配置 schema 与 loader。
-- `providers/`：provider 解析与 OpenAI-compatible 客户端。
+- `providers/`：provider 解析、原生 SDK 适配与 OpenAI-compatible 兜底。
 - `agent/`：AgentLoop 与工具调用闭环。
 - `skills/`：内置技能文档与辅助脚本。
 - `tools/`：工具注册与实现。

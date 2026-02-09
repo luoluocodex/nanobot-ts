@@ -97,9 +97,15 @@ scopes:
       - upstream: "nanobot/providers/litellm_provider.py"
         ts:
           - "src/providers/litellm-provider.ts"
+          - "src/providers/provider-factory.ts"
+          - "src/providers/adapters/base.ts"
+          - "src/providers/adapters/openrouter-adapter.ts"
+          - "src/providers/adapters/anthropic-adapter.ts"
+          - "src/providers/adapters/gemini-vertex-adapter.ts"
+          - "src/providers/adapters/openai-compat-adapter.ts"
         state: done
-        diff_type: rename
-        note: "Same provider entry semantics, implemented via Node multi-provider SDK (ai + openai-compatible provider)"
+        diff_type: split
+        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex) with OpenAI-compatible fallback"
       - upstream: "nanobot/providers/transcription.py"
         ts:
           - "src/providers/transcription.ts"

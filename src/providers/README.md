@@ -1,23 +1,27 @@
 # src/providers
 
 ## 目录职责
-`providers` 目录实现 OpenAI-compatible 客户端与 Provider 解析注册表，用于将配置转换为可执行的模型调用参数。
+`providers` 目录负责 Provider 解析、原生 SDK 适配与统一 LLM 调用门面，向上层暴露稳定的 `chat + tool_calls` 能力。
 
 ## 核心功能
-- 解析 Provider 选择规则（model 匹配、网关识别、本地网关识别、回退策略）。
-- 统一输出 `baseURL/headers/model/logicalName`，对齐迁移契约中的 provider resolve 行为。
-- 提供 `OpenAICompatClient`，支持 `chat.completions` 非流式与流式调用。
-- 提供 `LiteLLMProvider` 同名语义入口（内部使用 Node 侧多 Provider SDK：`ai` + `@ai-sdk/openai-compatible`）。
-- 提供 `GroqTranscriptionProvider`（对齐上游 `providers/transcription.py`）。
-- 归一化 `tool_calls.arguments`（字符串 JSON / 对象 / 非法 JSON）。
+- `ProviderRegistry`：按配置和模型解析 provider，包含网关探测、模型匹配、fallback 规则。
+- `ProviderFactory`：根据解析结果构建具体适配器。
+- `LiteLLMProvider`：统一门面，执行“原生优先 + OpenAI-compatible 兜底”策略。
+- 原生适配器：
+  - `OpenRouterAdapter`
+  - `AnthropicAdapter`
+  - `GeminiVertexAdapter`
+- 兜底适配器：`OpenAICompatAdapter`
+- `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现。
 
 ## 关键类与函数
 - `ProviderRegistry`
-- `resolveProvider()`
-- `OpenAICompatClient`
-- `OpenAICompatClient.normalizeToolCalls()`
+- `ProviderFactory`
 - `LiteLLMProvider`
-- `GroqTranscriptionProvider`
+- `OpenRouterAdapter`
+- `AnthropicAdapter`
+- `GeminiVertexAdapter`
+- `OpenAICompatAdapter`
 
 ## Keywords
-openai compatible, provider registry, model resolve, tool_calls normalization, streaming, gateway
+provider registry, native sdk, openrouter, anthropic, gemini vertex, fallback, tool_calls
