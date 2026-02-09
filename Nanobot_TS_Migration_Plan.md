@@ -197,6 +197,23 @@ CI 固定流程：
 
 1. 发布包可在 Linux 容器稳定运行。
 
+### Phase 6：上游功能差异补齐（以上游为准）
+
+交付：
+
+1. 四通道从“统一适配层验证实现”升级为“真实 SDK/长连接运行实现”（Telegram / Discord / Feishu / WhatsApp）。
+2. 补齐上游已有运行通道：`dingtalk`、`email`。
+3. 补齐与上游对齐的 `cron` CLI 命令组（`list/add/remove/enable/run`）。
+4. Agent 默认工具链补齐 `message`、`spawn` 与 subagent 路径，并保持现有安全约束。
+5. 实现与上游等价的 heartbeat runtime（周期唤醒与任务检查语义一致）。
+6. 补齐 Telegram/Discord 的附件与语音转写等媒体处理链路。
+
+验收：
+
+1. 按同一份 fixtures 与配置，上述差异项全部通过 `tests/compat` 与回归脚本验证。
+2. `migration/file-map.yml` 与 `migration/api-compat.spec.yml` 同步更新到差异补齐后的状态。
+3. 发布镜像在 Linux + Docker 下持续稳定运行，healthcheck 与重启策略通过抽检。
+
 ## 8. 安全与稳定硬约束
 
 1. filesystem 工具只允许访问 workspace 根目录。
@@ -233,6 +250,7 @@ CI 固定流程：
 11. `feat(channels): whatsapp (bridge integration)`
 12. `ci: upstream drift detection with blocking/warning levels`
 13. `docs: compatibility contracts + allowed differences`
+14. `feat(parity): close upstream runtime gaps (channels/cron/heartbeat/media/subagent)`
 
 ## 9.1 构建与验证补充要求（每个 Phase 必执行）
 
