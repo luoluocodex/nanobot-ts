@@ -52,9 +52,10 @@
 - Email：需 `consentGranted=true` 且 IMAP/SMTP 参数完整；收信走 IMAP，回信走 SMTP。
 - Subagent：完成结果按 system-announce 语义由主代理二次总结后再回传用户会话。
 
-### 3.3 差异文档与执行入口
+### 3.3 差异维护入口
 - 白名单差异文档：`migration/allowlist-differences.md`
-- 功能差异执行 Phase：`Nanobot_TS_Migration_Plan.md` -> `Phase 6：上游功能差异补齐`
+- 当前差异清单唯一维护位置：`Nanobot_TS_Migration_Plan.md` -> `4.2 当前差异执行清单`
+- 差异实现执行入口：`Nanobot_TS_Migration_Plan.md` -> `Phase 6：上游功能差异补齐`
 
 ## 4. 功能完成性测试检验方法（步骤 + 路径）
 

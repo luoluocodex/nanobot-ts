@@ -18,10 +18,11 @@
 
 ## 1. 必读（开始任何改动前）
 1. 先阅读 `Nanobot_TS_Migration_Plan.md`，确认当前阶段与验收口径。
-2. 先读取 `migration/baseline.json`，确认当前锁定的上游 commit。
-3. 涉及数据结构改动时，必须同步更新 `migration/api-compat.spec.yml`。
-4. 涉及迁移覆盖范围改动时，必须同步更新 `migration/file-map.yml`。
-5. 涉及上游同步时，必须优先执行 fixtures 导出与兼容测试。
+2. 先读取计划文档中的 `Phase 总览` 与 `Phase 6 当前差异执行清单`，确认本次变更对应工作包。
+3. 先读取 `migration/baseline.json`，确认当前锁定的上游 commit。
+4. 涉及数据结构改动时，必须同步更新 `migration/api-compat.spec.yml`。
+5. 涉及迁移覆盖范围改动时，必须同步更新 `migration/file-map.yml`。
+6. 涉及上游同步时，必须优先执行 fixtures 导出与兼容测试。
 
 ---
 
@@ -160,6 +161,11 @@
 - 最后修改业务代码
 - 修改关键模块前，必须先对照上游同名文件（或映射文件）确认语义差异
 
+### 4.6 执行当前差异清单
+- “当前差异”只在 `Nanobot_TS_Migration_Plan.md` 的 `Phase 6 当前差异执行清单` 维护。
+- 每次实现必须将对应差异项绑定到具体工作包与验收命令。
+- 差异项未通过验证前，禁止标记 Completed。
+
 ---
 
 ## 5. 构建与验证（按阶段执行）
@@ -169,6 +175,7 @@
 - 确认是否涉及契约变更（若是，先改 `migration/api-compat.spec.yml`）
 - 检查新增/修改的类与方法是否已补齐注释，关键代码是否有必要说明
 - 检查受影响源码目录及其子目录是否存在 `README.md`，并确认说明与当前实现一致
+- 检查本次改动是否命中 `Phase 6 当前差异执行清单`，若命中则同步更新状态
 
 ### Stage 1：静态检查
 - `npm run lint`（若脚本存在）
