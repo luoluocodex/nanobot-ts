@@ -205,6 +205,19 @@ CI 固定流程：
 4. WebSocket 代理与 HTTP/SOCKS 代理分别验证。
 5. 任何 config 字段变更必须提供迁移器与回滚方案。
 
+## 8.1 日志规范（Mandatory）
+
+1. 日志内容必须使用英文（ASCII），并具备可搜索性与可定位性。
+2. 日志必须优先覆盖以下位置：模块入口、外部依赖调用、异常捕获边界。
+3. 日志字段必须包含稳定关键字：模块名、动作名、错误类型、上下文 ID（sessionId/chatId/requestId）。
+
+## 8.2 注释规范（Mandatory）
+
+1. 所有类与方法必须具备“XML 注释语义”的文档注释；在 TypeScript/Node.js 中统一使用 `/** ... */` TSDoc/JSDoc 实现。
+2. 关键代码必须提供注释，说明设计意图、边界条件或非显而易见的实现原因。
+3. 注释语言固定为简体中文，文件编码固定为 UTF-8，不允许出现乱码。
+4. 注释内容必须以新人可理解为目标，禁止仅写缩写或上下文缺失的描述。
+
 ## 9. 里程碑提交序列（固定执行顺序）
 
 1. `chore: init nanobot-ts skeleton + docker entrypoint`
@@ -220,6 +233,11 @@ CI 固定流程：
 11. `feat(channels): whatsapp (bridge integration)`
 12. `ci: upstream drift detection with blocking/warning levels`
 13. `docs: compatibility contracts + allowed differences`
+
+## 9.1 构建与验证补充要求（每个 Phase 必执行）
+
+1. 每个 Phase 在构建与验证时，必须执行注释完整性检查（类/方法文档注释与关键代码注释）。
+2. 每个 Phase 在提交前，必须复核注释与实现一致，防止文档注释与代码行为偏离。
 
 ## 10. 本轮立即执行项（已确定）
 
