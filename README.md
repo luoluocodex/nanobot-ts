@@ -3,7 +3,7 @@
 `HKUDS/nanobot` 的 TypeScript 迁移工程。
 
 ## 1. 运行环境
-- Node.js 20.x
+- Node.js 22.x
 - Linux 优先，支持 Docker
 
 ## 2. 上游一致性基线
