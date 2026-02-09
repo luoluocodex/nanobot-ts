@@ -7,6 +7,8 @@
 - 解析 Provider 选择规则（model 匹配、网关识别、本地网关识别、回退策略）。
 - 统一输出 `baseURL/headers/model/logicalName`，对齐迁移契约中的 provider resolve 行为。
 - 提供 `OpenAICompatClient`，支持 `chat.completions` 非流式与流式调用。
+- 提供 `LiteLLMProvider` 同名语义入口（内部仍走 OpenAI-compatible 路线）。
+- 提供 `GroqTranscriptionProvider`（对齐上游 `providers/transcription.py`）。
 - 归一化 `tool_calls.arguments`（字符串 JSON / 对象 / 非法 JSON）。
 
 ## 关键类与函数
@@ -14,6 +16,8 @@
 - `resolveProvider()`
 - `OpenAICompatClient`
 - `OpenAICompatClient.normalizeToolCalls()`
+- `LiteLLMProvider`
+- `GroqTranscriptionProvider`
 
 ## Keywords
 openai compatible, provider registry, model resolve, tool_calls normalization, streaming, gateway

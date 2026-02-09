@@ -1,4 +1,5 @@
 export { ToolRegistry } from './core/registry.js';
+export { validateToolParameters } from './core/validator.js';
 export type {
   AgentTool,
   ToolDefinition,

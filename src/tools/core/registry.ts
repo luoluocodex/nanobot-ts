@@ -1,6 +1,7 @@
 import { logWarn } from '../../utils/logger.js';
 import type { AgentTool, ToolDefinition, ToolExecutionContext, ToolExecutionResult } from './types.js';
 import { createToolError } from './errors.js';
+import { validateToolParameters } from './validator.js';
 
 /**
  * 工具注册表；用于管理工具定义与执行分发。
@@ -45,6 +46,20 @@ export class ToolRegistry {
         type: 'tool_not_found',
         message: `Tool '${name}' is not registered`,
       });
+    }
+
+    const schema = tool.getDefinition().function.parameters;
+    if (schema && typeof schema === 'object') {
+      const errors = validateToolParameters(args, schema as Record<string, unknown>);
+      if (errors.length > 0) {
+        return createToolError({
+          tool: name,
+          code: 'INVALID_PARAMETERS',
+          type: 'invalid_parameters',
+          message: `Invalid parameters for tool '${name}': ${errors.join('; ')}`,
+          details: { errors },
+        });
+      }
     }
 
     try {

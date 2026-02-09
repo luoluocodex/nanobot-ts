@@ -34,7 +34,13 @@ npm run build
 npm run regression:linux
 npm run regression:docker
 npm run drift:check
+bash tests/test_docker.sh
 ```
+
+## 5.1 与 Upstream 同名场景映射测试
+- `tests/upstream-mapped/tool-validation.spec.ts` 对齐上游 `tests/test_tool_validation.py`
+- `tests/upstream-mapped/email-channel.spec.ts` 对齐上游 `tests/test_email_channel.py`
+- `tests/test_docker.sh` 对齐上游 `tests/test_docker.sh`
 
 ## 6. 飞书联调路径（上线前必测）
 1. 执行 `nanobot onboard` 生成配置。

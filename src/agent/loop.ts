@@ -1,4 +1,5 @@
 import { ensureDir } from '../utils/fs.js';
+import { parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { OpenAICompatClient, ProviderRegistry } from '../providers/index.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
@@ -12,21 +13,6 @@ import {
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import { ContextBuilder } from './context.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
-
-/**
- * 解析会话键。
- * 约定格式：`channel:chatId`，例如 `telegram:123456`。
- */
-function parseSessionKey(sessionKey: string): { channel: string; chatId: string } {
-  const parts = sessionKey.split(':', 2);
-  if (parts.length < 2) {
-    return { channel: 'cli', chatId: sessionKey };
-  }
-  return {
-    channel: parts[0] || 'cli',
-    chatId: parts[1] || 'default',
-  };
-}
 
 /**
  * Agent 主循环：消息输入 -> LLM -> tools -> LLM，直到输出最终回复。
@@ -158,7 +144,7 @@ export class AgentLoop {
     announceContent: string,
     completion: SubagentCompletion,
   ): Promise<string> {
-    const { chatId } = parseSessionKey(sessionKey);
+    const { chatId } = parseSessionKeySafe(sessionKey);
     const session = await this.sessionManager.getOrCreate(sessionKey);
     const userMessage = `[System: subagent]\n${announceContent}`;
     session.addMessage('user', userMessage, {
@@ -253,7 +239,7 @@ export class AgentLoop {
     history: Array<{ role: string; content: string }>,
     sessionKey: string,
   ): Promise<OpenAICompatMessage[]> {
-    const { channel, chatId } = parseSessionKey(sessionKey);
+    const { channel, chatId } = parseSessionKeySafe(sessionKey);
     return await this.contextBuilder.buildConversationMessages(history, { channel, chatId });
   }
 
@@ -280,7 +266,7 @@ export class AgentLoop {
   async processDirect(input: string, sessionKey = 'cli:default'): Promise<AgentLoopResult> {
     await ensureDir(this.workspacePath);
 
-    const { channel, chatId } = parseSessionKey(sessionKey);
+    const { channel, chatId } = parseSessionKeySafe(sessionKey);
     const session = await this.sessionManager.getOrCreate(sessionKey);
     session.addMessage('user', input);
 

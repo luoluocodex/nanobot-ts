@@ -19,7 +19,7 @@ scopes:
   - scope: package_entry
     upstream_root: "nanobot/"
     ts_root: "src/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/__main__.py"
         ts:
@@ -37,7 +37,7 @@ scopes:
   - scope: cli
     upstream_root: "nanobot/cli/"
     ts_root: "src/cli/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/cli/commands.py"
         ts:
@@ -81,7 +81,7 @@ scopes:
   - scope: providers
     upstream_root: "nanobot/providers/"
     ts_root: "src/providers/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/providers/registry.py"
         ts:
@@ -96,16 +96,16 @@ scopes:
         note: "Provider response/tool-call structures mapped into TypeScript types"
       - upstream: "nanobot/providers/litellm_provider.py"
         ts:
-          - "src/providers/openai-compat-client.ts"
-        state: partial
-        diff_type: runtime_wrapper
-        note: "TS keeps OpenAI-compatible route; no LiteLLM runtime dependency"
+          - "src/providers/litellm-provider.ts"
+        state: done
+        diff_type: rename
+        note: "Same provider entry semantics, implemented via OpenAI-compatible runtime"
       - upstream: "nanobot/providers/transcription.py"
         ts:
-          - "src/channels/transcription.ts"
-        state: partial
-        diff_type: merge
-        note: "Transcription capability implemented at channel media pipeline layer"
+          - "src/providers/transcription.ts"
+        state: done
+        diff_type: rename
+        note: "Groq transcription provider aligned in providers scope"
       - upstream: "nanobot/providers/__init__.py"
         ts:
           - "src/providers/index.ts"
@@ -136,7 +136,7 @@ scopes:
   - scope: agent
     upstream_root: "nanobot/agent/"
     ts_root: "src/agent/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/agent/loop.py"
         ts:
@@ -228,7 +228,7 @@ scopes:
   - scope: channels
     upstream_root: "nanobot/channels/"
     ts_root: "src/channels/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/channels/manager.py"
         ts:
@@ -348,16 +348,13 @@ scopes:
   - scope: utils
     upstream_root: "nanobot/utils/"
     ts_root: "src/utils/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/utils/helpers.py"
         ts:
-          - "src/utils/fs.ts"
-          - "src/utils/paths.ts"
-          - "src/agent/loop.ts"
-        state: partial
-        diff_type: split
-        note: "Most helpers migrated; parse_session_key still local in loop.ts"
+          - "src/utils/helpers.ts"
+        state: done
+        diff_type: rename
       - upstream: "nanobot/utils/__init__.py"
         ts:
           - "src/utils/index.ts"
@@ -417,42 +414,39 @@ scopes:
 
   - scope: bridge
     upstream_root: "bridge/"
-    ts_root: "src/gateway + src/channels/"
-    status: in_progress
+    ts_root: "bridge/"
+    status: done
     file_map:
       - upstream: "bridge/src/server.ts"
         ts:
-          - "src/channels/whatsapp.ts"
-          - "src/gateway/server.ts"
-        state: partial
-        diff_type: merge
-        note: "Bridge server responsibilities are split between gateway and whatsapp channel adapter"
+          - "bridge/src/server.ts"
+        state: done
+        diff_type: one_to_one
       - upstream: "bridge/src/whatsapp.ts"
         ts:
-          - "src/channels/whatsapp.ts"
-        state: partial
-        diff_type: runtime_wrapper
-        note: "Same purpose but transport lifecycle differs"
+          - "bridge/src/whatsapp.ts"
+        state: done
+        diff_type: one_to_one
       - upstream: "bridge/src/index.ts"
         ts:
-          - "src/cli/commands/channels.ts"
-        state: partial
-        diff_type: rename
+          - "bridge/src/index.ts"
+        state: done
+        diff_type: one_to_one
       - upstream: "bridge/src/types.d.ts"
         ts:
-          - "src/channels/types.ts"
-        state: partial
-        diff_type: split
+          - "bridge/src/types.d.ts"
+        state: done
+        diff_type: one_to_one
       - upstream: "bridge/package.json"
         ts:
-          - "package.json"
-        state: partial
-        diff_type: merge
+          - "bridge/package.json"
+        state: done
+        diff_type: one_to_one
       - upstream: "bridge/tsconfig.json"
         ts:
-          - "tsconfig.json"
-        state: partial
-        diff_type: merge
+          - "bridge/tsconfig.json"
+        state: done
+        diff_type: one_to_one
 
   - scope: workspace_templates
     upstream_root: "workspace/"
@@ -499,7 +493,7 @@ scopes:
   - scope: release_and_ci
     upstream_root: "repo-root"
     ts_root: "repo-root"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "Dockerfile"
         ts:
@@ -513,22 +507,24 @@ scopes:
         diff_type: one_to_one
       - upstream: "tests/test_docker.sh"
         ts:
-          - "scripts/regression/docker-regression.sh"
-        state: partial
-        diff_type: rename
+          - "tests/test_docker.sh"
+        state: done
+        diff_type: one_to_one
       - upstream: "tests/test_email_channel.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: partial
-        diff_type: merge
+          - "tests/upstream-mapped/email-channel.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Same test scenario mapped to TypeScript/Vitest"
       - upstream: "tests/test_tool_validation.py"
         ts:
-          - "tests/compat/tools.spec.ts"
-        state: partial
-        diff_type: merge
+          - "tests/upstream-mapped/tool-validation.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Same test scenario mapped to TypeScript/Vitest"
       - upstream: "core_agent_lines.sh"
         ts:
-          - "scripts/core_agent_lines.sh"
+          - "core_agent_lines.sh"
         state: done
         diff_type: one_to_one
       - upstream: "COMMUNICATION.md"
