@@ -1,0 +1,224 @@
+version: 1
+source_of_truth:
+  upstream_repo: "HKUDS/nanobot"
+  baseline_ref: "cbca6297d61b71039a6b9a3b6e9090fb98b02b60"
+
+compatibility:
+  strict_mode: true
+  allowlist_differences:
+    - "web_readability_text_content"
+    - "llm_natural_language_output"
+    - "log_line_format"
+  allowlist_doc: "migration/allowlist-differences.md"
+
+config:
+  path: "~/.nanobot/config.json"
+  must_preserve_fields: true
+  must_preserve_defaults: true
+  must_preserve_tolerance_behavior: true
+
+workspace:
+  must_preserve_structure: true
+  must_preserve_template_substitution: true
+  required_files:
+    - "AGENTS.md"
+
+session:
+  must_preserve_path: true
+  must_preserve_json_schema: true
+  path: "~/.nanobot/sessions/*.jsonl"
+  format: "jsonl"
+  metadata_first_line:
+    required: true
+    required_fields:
+      - "_type=metadata"
+      - "created_at"
+      - "updated_at"
+      - "metadata"
+
+cron:
+  must_preserve_path: true
+  must_preserve_json_schema: true
+  path: "~/.nanobot/cron/jobs.json"
+  required_fields:
+    - "version"
+    - "jobs[]"
+  job_required_fields:
+    - "id"
+    - "name"
+    - "enabled"
+    - "schedule.kind"
+    - "payload.message"
+    - "state.nextRunAtMs"
+    - "createdAtMs"
+    - "updatedAtMs"
+    - "deleteAfterRun"
+
+provider_resolve:
+  transport: "native_first_with_openai_compat_fallback"
+  native_preferred:
+    - "openrouter"
+    - "anthropic"
+    - "gemini_vertex"
+  fallback_transport: "openai_compatible"
+  fallback_endpoint_path: "/v1/chat/completions"
+  must_preserve_selection_result: true
+  required_providers:
+    - "openrouter"
+    - "dashscope_qwen"
+    - "vllm"
+    - "local_gateway"
+  gemini_vertex_required_fields:
+    - "project"
+    - "location"
+
+gateway_ws:
+  must_preserve_event_schema: true
+  required_events:
+    - "inbound_message"
+    - "outbound_message"
+    - "heartbeat"
+    - "error"
+  inbound_required_fields:
+    - "channel"
+    - "senderId"
+    - "chatId"
+    - "content"
+  inbound_optional_fields:
+    - "media[]"
+    - "media[].type"
+    - "media[].path"
+    - "media[].url"
+    - "media[].name"
+    - "media[].transcription"
+    - "media[].sizeBytes"
+  outbound_required_fields:
+    - "channel"
+    - "chatId"
+    - "content"
+  heartbeat_required_fields:
+    - "intervalMs"
+    - "serverTime"
+  error_required_fields:
+    - "code"
+    - "type"
+    - "message"
+
+message_bus:
+  must_preserve_inbound_schema: true
+  must_preserve_outbound_schema: true
+  isolation_keys:
+    - "sessionId"
+    - "chatId"
+  inbound_required_fields:
+    - "channel"
+    - "senderId"
+    - "chatId"
+    - "content"
+  outbound_required_fields:
+    - "channel"
+    - "chatId"
+    - "content"
+
+channels:
+  required:
+    - "telegram"
+    - "discord"
+    - "feishu"
+    - "whatsapp"
+    - "dingtalk"
+    - "email"
+  allow_from:
+    must_be_enforced: true
+  media_pipeline:
+    telegram:
+      must_support_attachment_and_voice_marker: true
+    discord:
+      must_support_attachment_and_voice_marker: true
+  runtime_transport:
+    telegram:
+      outbound_direct_required: true
+      inbound_polling_required: true
+      media_download_required: true
+      audio_transcription_supported: true
+    discord:
+      outbound_direct_required: true
+      inbound_gateway_required: true
+      media_download_required: true
+      audio_transcription_supported: true
+    feishu:
+      outbound_direct_required: true
+      inbound_ws_long_connection_required: true
+    whatsapp:
+      outbound_bridge_required: true
+      inbound_bridge_required: true
+    dingtalk:
+      outbound_direct_required: true
+      inbound_stream_mode_required: true
+    email:
+      outbound_smtp_required: true
+      inbound_imap_polling_required: true
+
+tooling:
+  must_preserve_tool_name_and_args_contract: true
+  required_tools:
+    - "filesystem"
+    - "web"
+    - "cron"
+    - "shell"
+    - "message"
+    - "spawn"
+  safety_constraints:
+    filesystem:
+      must_restrict_to_workspace: true
+    shell:
+      must_apply_command_allowlist: true
+      must_apply_timeout: true
+      must_limit_output_size: true
+
+heartbeat_runtime:
+  required: true
+  heartbeat_file: "HEARTBEAT.md"
+  must_skip_when_empty: true
+  prompt_token: "HEARTBEAT_OK"
+
+error_contract:
+  required_fields:
+    - "code"
+    - "type"
+    - "message"
+  optional_fields:
+    - "details"
+  must_preserve_channel_error_mapping: true
+
+release_runtime:
+  linux:
+    required_scripts:
+      - "scripts/regression/linux-regression.sh"
+  docker:
+    required_scripts:
+      - "scripts/regression/docker-regression.sh"
+    required_compose_files:
+      - "docker/compose.runtime.yml"
+    must_define_healthcheck: true
+    restart_policy: "unless-stopped"
+
+upstream_drift:
+  required_workflow: ".github/workflows/upstream-drift.yml"
+  required_script: "migration/scripts/check-upstream-drift.sh"
+  monitored_scopes:
+    - "nanobot/config"
+    - "nanobot/agent"
+    - "nanobot/providers"
+    - "nanobot/channels"
+    - "nanobot/tools"
+    - "bridge"
+  severity:
+    blocking:
+      - "nanobot/config/**"
+      - "nanobot/channels/**"
+      - "nanobot/providers/**"
+      - "bridge/**"
+    warning:
+      - "nanobot/agent/**"
+      - "nanobot/tools/**"

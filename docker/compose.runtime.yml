@@ -1,0 +1,23 @@
+name: nanobot-ts
+
+services:
+  nanobot-gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: nanobot-ts:latest
+    command: ["gateway", "--host", "0.0.0.0", "--port", "18790", "--heartbeat-ms", "15000"]
+    ports:
+      - "18790:18790"
+    volumes:
+      - nanobot_home:/root/.nanobot
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  nanobot_home:

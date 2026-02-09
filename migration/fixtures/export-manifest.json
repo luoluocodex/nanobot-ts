@@ -1,0 +1,14 @@
+{
+  "exportedAt": "2026-02-09T08:33:20.979Z",
+  "upstream": {
+    "repo": "HKUDS/nanobot",
+    "ref": "cbca6297d61b71039a6b9a3b6e9090fb98b02b60"
+  },
+  "fixtures": [
+    "upstream-workspace/**/*",
+    "upstream-snapshots/config-schema.py",
+    "upstream-snapshots/config-loader.py",
+    "upstream-snapshots/cli-commands.py",
+    "upstream-snapshots/utils-helpers.py"
+  ]
+}

@@ -1,0 +1,198 @@
+import type { NanobotConfig } from '../config/schema.js';
+
+/**
+ * Provider 配置键（显式枚举，避免被宽化为 string | number）。
+ */
+export type ProviderKey =
+  | 'anthropic'
+  | 'openai'
+  | 'openrouter'
+  | 'deepseek'
+  | 'groq'
+  | 'zhipu'
+  | 'dashscope'
+  | 'vllm'
+  | 'gemini'
+  | 'moonshot'
+  | 'aihubmix';
+
+/**
+ * Provider 运行时类型。
+ *
+ * 说明：
+ * 1. `openai_compat` 表示走 OpenAI-compatible HTTP 路径。
+ * 2. 其余值表示优先走原生 SDK 适配器。
+ */
+export type ProviderKind = 'openrouter' | 'anthropic' | 'gemini_vertex' | 'openai_compat';
+
+/**
+ * Provider 配置条目。
+ */
+export interface ProviderConfigEntry {
+  apiKey: string;
+  apiBase?: string | null;
+  extraHeaders?: Record<string, string> | null;
+  [key: string]: unknown;
+}
+
+/**
+ * Provider 模型级覆盖配置。
+ */
+export interface ProviderModelOverride {
+  pattern: string;
+  overrides: Record<string, unknown>;
+}
+
+/**
+ * Provider 环境变量扩展配置。
+ */
+export interface ProviderEnvExtra {
+  name: string;
+  value: string;
+}
+
+/**
+ * Provider 规格定义；用于 model 匹配、网关探测与模型改写规则。
+ */
+export interface ProviderSpec {
+  name: ProviderKey;
+  logicalName: string;
+  providerKind: ProviderKind;
+  keywords: string[];
+  isGateway?: boolean;
+  isLocal?: boolean;
+  defaultApiBase?: string;
+  detectByApiKeyPrefix?: string;
+  detectByApiBaseKeyword?: string;
+  litellmPrefix?: string;
+  skipPrefixes?: string[];
+  stripModelPrefix?: boolean;
+  modelOverrides?: ProviderModelOverride[];
+  envExtras?: ProviderEnvExtra[];
+}
+
+/**
+ * Provider 解析结果。
+ */
+export interface ResolvedProvider {
+  name: string;
+  logicalName: string;
+  model: string;
+  resolvedModel: string;
+  apiKey: string;
+  baseURL?: string;
+  headers: Record<string, string>;
+  configKey: ProviderKey;
+  source: 'model_match' | 'gateway_detect' | 'fallback' | 'local_gateway';
+  providerKind: ProviderKind;
+  modelOverrides?: Record<string, unknown>;
+  settings: Record<string, unknown>;
+}
+
+/**
+ * OpenAI-compatible 对话消息。
+ */
+export interface OpenAICompatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content?: string | null;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: OpenAICompatToolCall[];
+}
+
+/**
+ * OpenAI-compatible 工具定义。
+ */
+export interface OpenAICompatTool {
+  type: 'function';
+  function: {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+  };
+}
+
+/**
+ * OpenAI-compatible tool call 原始结构。
+ */
+export interface OpenAICompatToolCall {
+  id: string;
+  type: 'function';
+  function: {
+    name: string;
+    arguments: string | Record<string, unknown>;
+  };
+}
+
+/**
+ * tool call 归一化结构。
+ */
+export interface NormalizedToolCall {
+  id: string;
+  name: string;
+  rawArguments: string;
+  arguments: Record<string, unknown>;
+}
+
+/**
+ * 对话请求参数。
+ */
+export interface OpenAICompatChatRequest {
+  model: string;
+  messages: OpenAICompatMessage[];
+  tools?: OpenAICompatTool[];
+  tool_choice?: 'auto' | 'none' | { type: 'function'; function: { name: string } };
+  max_tokens?: number;
+  temperature?: number;
+  stream?: boolean;
+  extraBody?: Record<string, unknown>;
+}
+
+/**
+ * 对话返回结构（非流式）。
+ */
+export interface OpenAICompatChatResult {
+  content: string;
+  finishReason: string | null;
+  toolCalls: NormalizedToolCall[];
+  usage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  } | null;
+  raw: Record<string, unknown>;
+}
+
+/**
+ * 流式事件块结构。
+ */
+export interface OpenAICompatStreamChunk {
+  contentDelta: string;
+  toolCallsDelta: OpenAICompatToolCall[];
+  finishReason: string | null;
+  raw: Record<string, unknown>;
+}
+
+/**
+ * 统一 Provider Adapter 的对话入参。
+ */
+export interface LLMChatParams {
+  messages: OpenAICompatMessage[];
+  tools?: OpenAICompatTool[];
+  model?: string;
+  maxTokens?: number;
+  temperature?: number;
+}
+
+/**
+ * 统一 Provider Adapter 抽象接口。
+ */
+export interface LLMProviderAdapter {
+  chat(params: LLMChatParams): Promise<OpenAICompatChatResult>;
+  getDefaultModel(): string;
+}
+
+/**
+ * 便捷类型：配置对象。
+ */
+export type ProviderConfig = NanobotConfig['providers'];

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "jobs": [
+    {
+      "id": "abc12345",
+      "name": "daily",
+      "enabled": true,
+      "schedule": {
+        "kind": "cron",
+        "atMs": null,
+        "everyMs": null,
+        "expr": "0 9 * * *",
+        "tz": "UTC"
+      },
+      "payload": {
+        "kind": "agent_turn",
+        "message": "Good morning",
+        "deliver": true,
+        "channel": "telegram",
+        "to": "10001"
+      },
+      "state": {
+        "nextRunAtMs": 1760000000000,
+        "lastRunAtMs": null,
+        "lastStatus": null,
+        "lastError": null
+      },
+      "createdAtMs": 1759990000000,
+      "updatedAtMs": 1759990000000,
+      "deleteAfterRun": false
+    }
+  ]
+}

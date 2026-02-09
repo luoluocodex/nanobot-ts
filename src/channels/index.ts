@@ -1,0 +1,17 @@
+export { ChannelManager } from './manager.js';
+export { BaseChannelAdapter } from './base.js';
+export {
+  TelegramChannel,
+  DiscordChannel,
+  FeishuChannel,
+  WhatsAppChannel,
+  DingTalkChannel,
+  EmailChannel,
+} from './adapters.js';
+export type {
+  ChannelName,
+  ChannelInboundPayload,
+  ChannelMediaItem,
+  ChannelAgentProcessor,
+  ChannelStatus,
+} from './types.js';

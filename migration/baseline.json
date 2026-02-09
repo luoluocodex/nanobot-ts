@@ -1,0 +1,30 @@
+{
+  "upstream": {
+    "repo": "HKUDS/nanobot",
+    "ref_type": "commit",
+    "ref": "cbca6297d61b71039a6b9a3b6e9090fb98b02b60",
+    "captured_at": "2026-02-09"
+  },
+  "compat_targets": {
+    "os": "linux",
+    "docker_experience": "similar_to_upstream",
+    "data_format": "exact"
+  },
+  "required": {
+    "channels": [
+      "telegram",
+      "discord",
+      "feishu",
+      "whatsapp",
+      "dingtalk",
+      "email"
+    ],
+    "providers": [
+      "openrouter",
+      "dashscope_qwen",
+      "vllm",
+      "local_gateway"
+    ],
+    "openai_compatible_endpoint": "/v1/chat/completions"
+  }
+}

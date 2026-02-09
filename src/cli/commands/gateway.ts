@@ -1,0 +1,121 @@
+import { Command } from 'commander';
+
+import { AgentLoop } from '../../agent/index.js';
+import { MessageBus } from '../../bus/index.js';
+import { ChannelManager } from '../../channels/index.js';
+import { loadConfig } from '../../config/loader.js';
+import { CronService, CronStoreRepository, toCronOutbound } from '../../cron/index.js';
+import { GatewayServer } from '../../gateway/index.js';
+import { DEFAULT_HEARTBEAT_INTERVAL_MS, HeartbeatService } from '../../heartbeat/index.js';
+import { resolveWorkspacePath } from '../../utils/paths.js';
+
+/**
+ * 解析正整数参数，失败时回退到给定默认值。
+ */
+function parsePositiveInteger(value: string, fallback: number): number {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return parsed;
+}
+
+/**
+ * 注册 `gateway` 命令。
+ */
+export function registerGatewayCommand(program: Command): void {
+  program
+    .command('gateway')
+    .description('Start gateway websocket bridge')
+    .option('--host <host>', 'Gateway host, default from config.gateway.host')
+    .option('-p, --port <number>', 'Gateway port, default from config.gateway.port')
+    .option('--heartbeat-ms <number>', 'Heartbeat interval milliseconds', '15000')
+    .action(async (options: { host?: string; port?: string; heartbeatMs: string }) => {
+      const loaded = await loadConfig();
+      const host = options.host ?? loaded.config.gateway.host;
+      const port = parsePositiveInteger(options.port ?? `${loaded.config.gateway.port}`, loaded.config.gateway.port);
+      const heartbeatMs = parsePositiveInteger(options.heartbeatMs, 15000);
+      const workspacePath = resolveWorkspacePath(loaded.config.agents.defaults.workspace);
+      const bus = new MessageBus();
+      const cronStore = new CronStoreRepository();
+      const agentLoop = new AgentLoop({
+        config: loaded.config,
+        workspacePath,
+        cronStore,
+        publishOutbound: async (message) => {
+          await bus.publishOutbound(message);
+        },
+      });
+      const channelManager = new ChannelManager({
+        config: loaded.config,
+        agentProcessor: agentLoop,
+        bus,
+      });
+      const gateway = new GatewayServer({
+        host,
+        port,
+        heartbeatIntervalMs: heartbeatMs,
+        bus,
+      });
+      const cronService = new CronService({
+        store: cronStore,
+        onJob: async (job) => {
+          const channel = job.payload.channel ?? 'cli';
+          const chatId = job.payload.to ?? `cron-${job.id}`;
+          const sessionKey = `${channel}:${chatId}`;
+          const result = await agentLoop.processDirect(job.payload.message, sessionKey);
+          const outbound = toCronOutbound(job, result.content);
+          if (outbound) {
+            await bus.publishOutbound(outbound);
+          }
+          return { content: result.content };
+        },
+      });
+      const heartbeat = new HeartbeatService({
+        workspacePath,
+        onHeartbeat: async (prompt) => {
+          const result = await agentLoop.processDirect(prompt, 'heartbeat:runtime');
+          return result.content;
+        },
+        intervalMs: DEFAULT_HEARTBEAT_INTERVAL_MS,
+        enabled: true,
+      });
+
+      gateway.onEvent((event) => {
+        if (event.event === 'error') {
+          const payload = event.payload;
+          console.warn(
+            `[gateway.error] requestId=${event.requestId ?? '-'} code=${payload.code} type=${payload.type} message=${payload.message}`,
+          );
+        }
+      });
+      await gateway.start();
+      await channelManager.startAll();
+      await cronService.start();
+      await heartbeat.start();
+
+      const boundPort = gateway.getBoundPort() ?? port;
+      console.log(`gateway listening on ws://${host}:${boundPort}/ws`);
+      console.log(`channels ready: ${channelManager.getStatus().map((item) => item.name).join(',')}`);
+      console.log(`cron jobs loaded: ${(await cronService.status()).jobs}`);
+      console.log(`heartbeat interval ms: ${DEFAULT_HEARTBEAT_INTERVAL_MS}`);
+
+      let shuttingDown = false;
+      const shutdown = async (): Promise<void> => {
+        if (shuttingDown) {
+          return;
+        }
+        shuttingDown = true;
+        heartbeat.stop();
+        cronService.stop();
+        await channelManager.stopAll();
+        await gateway.stop();
+      };
+      process.once('SIGINT', () => {
+        void shutdown();
+      });
+      process.once('SIGTERM', () => {
+        void shutdown();
+      });
+    });
+}
