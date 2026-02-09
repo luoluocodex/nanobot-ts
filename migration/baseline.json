@@ -15,7 +15,9 @@
       "telegram",
       "discord",
       "feishu",
-      "whatsapp"
+      "whatsapp",
+      "dingtalk",
+      "email"
     ],
     "providers": [
       "openrouter",

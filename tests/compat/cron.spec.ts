@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { CronStoreRepository } from '../../src/cron/index.js';
+import { CronService, CronStoreRepository, toCronOutbound } from '../../src/cron/index.js';
 
 const tempDirs: string[] = [];
 
@@ -75,5 +75,69 @@ describe('cron store compatibility', () => {
     expect(jobs[0]?.id).toBe('abc12345');
     expect(jobs[0]?.payload.channel).toBe('telegram');
     expect(jobs[0]?.schedule.kind).toBe('cron');
+  });
+
+  test('cron service executes due every jobs and updates state', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-cron-home-'));
+    tempDirs.push(homeDir);
+
+    const repo = new CronStoreRepository(undefined, { homeDir });
+    const job = await repo.addJob({
+      name: 'fast-job',
+      schedule: { kind: 'every', everyMs: 20 },
+      message: 'ping',
+      deliver: true,
+      channel: 'telegram',
+      to: 'chat-1',
+    });
+
+    let calls = 0;
+    const service = new CronService({
+      store: repo,
+      async onJob(currentJob) {
+        if (currentJob.id === job.id) {
+          calls += 1;
+        }
+        return { content: 'ok' };
+      },
+    });
+
+    await service.start();
+    await new Promise((resolve) => setTimeout(resolve, 90));
+    service.stop();
+
+    expect(calls).toBeGreaterThan(0);
+    const loaded = await repo.load();
+    const found = loaded.jobs.find((item) => item.id === job.id);
+    expect(found?.state.lastStatus).toBe('ok');
+    expect(typeof found?.state.lastRunAtMs).toBe('number');
+  });
+
+  test('toCronOutbound builds outbound payload only when deliver target exists', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-cron-home-'));
+    tempDirs.push(homeDir);
+
+    const repo = new CronStoreRepository(undefined, { homeDir });
+    const withDeliver = await repo.addJob({
+      name: 'deliver',
+      schedule: { kind: 'every', everyMs: 1000 },
+      message: 'hello',
+      deliver: true,
+      channel: 'telegram',
+      to: 'u100',
+    });
+    const withoutDeliver = await repo.addJob({
+      name: 'no-deliver',
+      schedule: { kind: 'every', everyMs: 1000 },
+      message: 'hello',
+      deliver: false,
+    });
+
+    const outbound = toCronOutbound(withDeliver, 'done');
+    expect(outbound).not.toBeNull();
+    expect(outbound?.channel).toBe('telegram');
+    expect(outbound?.chatId).toBe('u100');
+
+    expect(toCronOutbound(withoutDeliver, 'done')).toBeNull();
   });
 });

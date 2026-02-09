@@ -4,12 +4,14 @@ import { ChannelManager } from '../../src/channels/index.js';
 import { createDefaultConfig } from '../../src/config/schema.js';
 
 describe('channels integration (phase4)', () => {
-  test('all four channels can receive inbound and dispatch outbound', async () => {
+  test('all runtime channels can receive inbound and dispatch outbound', async () => {
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
     config.channels.discord.enabled = true;
     config.channels.feishu.enabled = true;
     config.channels.whatsapp.enabled = true;
+    config.channels.dingtalk.enabled = true;
+    config.channels.email.enabled = true;
 
     const calls: Array<{ input: string; sessionKey: string }> = [];
     const manager = new ChannelManager({
@@ -26,17 +28,23 @@ describe('channels integration (phase4)', () => {
     await manager.handleInbound('discord', { senderId: 'u2', chatId: 'c2', content: 'hi dc' });
     await manager.handleInbound('feishu', { senderId: 'u3', chatId: 'c3', content: 'hi fs' });
     await manager.handleInbound('whatsapp', { senderId: 'u4', chatId: 'c4', content: 'hi wa' });
+    await manager.handleInbound('dingtalk', { senderId: 'u5', chatId: 'c5', content: 'hi dt' });
+    await manager.handleInbound('email', { senderId: 'u6', chatId: 'c6', content: 'hi mail' });
 
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
     expect(calls[0]?.sessionKey).toBe('telegram:c1');
     expect(calls[1]?.sessionKey).toBe('discord:c2');
     expect(calls[2]?.sessionKey).toBe('feishu:c3');
     expect(calls[3]?.sessionKey).toBe('whatsapp:c4');
+    expect(calls[4]?.sessionKey).toBe('dingtalk:c5');
+    expect(calls[5]?.sessionKey).toBe('email:c6');
 
     expect(manager.getSentMessages('telegram')[0]?.content).toBe('echo:hi tg');
     expect(manager.getSentMessages('discord')[0]?.content).toBe('echo:hi dc');
     expect(manager.getSentMessages('feishu')[0]?.content).toBe('echo:hi fs');
     expect(manager.getSentMessages('whatsapp')[0]?.content).toBe('echo:hi wa');
+    expect(manager.getSentMessages('dingtalk')[0]?.content).toBe('echo:hi dt');
+    expect(manager.getSentMessages('email')[0]?.content).toBe('echo:hi mail');
   });
 
   test('allowFrom rule blocks unauthorized sender', async () => {
@@ -92,5 +100,43 @@ describe('channels integration (phase4)', () => {
     await manager.handleInbound('discord', { senderId: 'u2', chatId: 'chatA', content: 'c' });
 
     expect(sessionKeys).toEqual(['telegram:chatA', 'telegram:chatB', 'discord:chatA']);
+  });
+
+  test('telegram media payload is normalized into content lines', async () => {
+    const config = createDefaultConfig();
+    config.channels.telegram.enabled = true;
+
+    const inputs: string[] = [];
+    const manager = new ChannelManager({
+      config,
+      agentProcessor: {
+        async processDirect(input: string) {
+          inputs.push(input);
+          return { content: 'ok' };
+        },
+      },
+    });
+
+    const accepted = await manager.handleInbound('telegram', {
+      senderId: 'u1',
+      chatId: 'chatM',
+      content: 'hello',
+      media: [
+        {
+          type: 'voice',
+          transcription: 'meeting starts in 10 minutes',
+        },
+        {
+          type: 'attachment',
+          name: 'report.pdf',
+          sizeBytes: 25 * 1024 * 1024,
+        },
+      ],
+    });
+
+    expect(accepted.accepted).toBe(true);
+    expect(inputs[0]).toContain('hello');
+    expect(inputs[0]).toContain('[transcription: meeting starts in 10 minutes]');
+    expect(inputs[0]).toContain('[attachment: report.pdf - too large]');
   });
 });

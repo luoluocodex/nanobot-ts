@@ -1,4 +1,5 @@
 import type { NanobotConfig } from '../config/schema.js';
+import type { OutboundMessage } from '../bus/index.js';
 import type { ResolvedProvider } from '../providers/types.js';
 import type { ToolExecutionResult } from '../tools/index.js';
 
@@ -14,6 +15,7 @@ export interface AgentLoopOptions {
   providerRegistry?: import('../providers/index.js').ProviderRegistry;
   fetchImpl?: typeof fetch;
   maxToolIterations?: number;
+  publishOutbound?: (message: OutboundMessage) => Promise<void>;
 }
 
 /**

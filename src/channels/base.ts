@@ -9,6 +9,7 @@ export class BaseChannelAdapter {
   readonly name: ChannelName;
   private readonly config: ChannelConfig;
   private readonly sentMessages: OutboundMessage[] = [];
+  private running = false;
 
   /**
    * 创建通道适配器。
@@ -23,6 +24,35 @@ export class BaseChannelAdapter {
    */
   isEnabled(): boolean {
     return this.config.enabled;
+  }
+
+  /**
+   * 启动通道运行态。
+   */
+  async start(): Promise<void> {
+    this.running = true;
+    logInfo({
+      module: `channels.${this.name}`,
+      action: 'runtime_started',
+    });
+  }
+
+  /**
+   * 停止通道运行态。
+   */
+  async stop(): Promise<void> {
+    this.running = false;
+    logInfo({
+      module: `channels.${this.name}`,
+      action: 'runtime_stopped',
+    });
+  }
+
+  /**
+   * 通道是否处于运行态。
+   */
+  isRunning(): boolean {
+    return this.running;
   }
 
   /**

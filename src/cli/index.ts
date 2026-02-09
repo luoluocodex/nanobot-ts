@@ -3,6 +3,7 @@ import { Command } from 'commander';
 
 import { registerAgentCommand } from './commands/agent.js';
 import { registerChannelsCommand } from './commands/channels.js';
+import { registerCronCommand } from './commands/cron.js';
 import { registerGatewayCommand } from './commands/gateway.js';
 import { registerOnboardCommand } from './commands/onboard.js';
 import { registerStatusCommand } from './commands/status.js';
@@ -21,6 +22,7 @@ export function createCliProgram(): Command {
   registerAgentCommand(program);
   registerGatewayCommand(program);
   registerChannelsCommand(program);
+  registerCronCommand(program);
   registerStatusCommand(program);
 
   return program;

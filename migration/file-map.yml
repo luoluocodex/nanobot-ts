@@ -5,8 +5,9 @@
     - "src/cli/**"
   status: done
   parity:
-    - "command set includes onboard/agent/gateway/channels"
+    - "command set includes onboard/agent/gateway/channels/cron"
     - "status command added for phase0 docker entrypoint compatibility"
+    - "phase6 completed: cron command group list/add/remove/enable/run"
 
 - scope: config
   py_glob:
@@ -44,6 +45,7 @@
     - "session isolation by sessionId/chatId"
     - "session store format aligned to ~/.nanobot/sessions/*.jsonl (phase1)"
     - "phase3 completed: messages -> llm -> tool_calls -> tools -> llm loop"
+    - "phase6 completed: spawn background path with asynchronous result delivery"
 
 - scope: tools
   py_glob:
@@ -52,10 +54,11 @@
     - "src/tools/**"
   status: done
   parity:
-    - "filesystem/web/cron/shell tool names and payload contract"
+    - "filesystem/web/cron/shell/message/spawn tool names and payload contract"
     - "filesystem root guard and shell limits"
     - "cron store format aligned to ~/.nanobot/cron/jobs.json (phase1)"
     - "phase3 completed: default tool registry + safety constraints + compat tests"
+    - "phase6 completed: message tool outbound callback + spawn tool background task callback"
 
 - scope: channels
   py_glob:
@@ -64,8 +67,9 @@
     - "src/channels/**"
   status: done
   parity:
-    - "telegram/discord/feishu/whatsapp inbound and outbound contract"
+    - "telegram/discord/feishu/whatsapp/dingtalk/email inbound and outbound contract"
     - "phase4 completed: ChannelManager + bus integration + allowFrom/session isolation"
+    - "phase6 completed: telegram/discord media normalization chain (attachment/voice transcription marker)"
 
 - scope: gateway
   py_glob:
@@ -76,6 +80,7 @@
   parity:
     - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
     - "phase4 completed: GatewayServer websocket bridge + bus outbound broadcast + heartbeat/error contract"
+    - "phase6 completed: gateway runtime wires cron service and heartbeat service"
 
 - scope: release
   py_glob:

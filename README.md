@@ -25,10 +25,14 @@
 路径：`nanobot/agent/loop.py` -> `src/agent/loop.ts`
 - 会话与 Cron 存储格式：
 路径：`nanobot/session/manager.py`、`nanobot/cron/service.py` -> `src/session/manager.ts`、`src/cron/store.ts`
-- 四通道统一总线接入契约与会话隔离：
+- 六通道统一总线接入契约与会话隔离：
 路径：`nanobot/channels/*.py`、`nanobot/bus/*` -> `src/channels/*`、`src/bus/*`
 - Gateway 事件契约：
 路径：`bridge/*` + `nanobot/cli/commands.py(gateway)` -> `src/gateway/*`、`src/cli/commands/gateway.ts`
+- Heartbeat 与 Cron 运行时语义：
+路径：`nanobot/heartbeat/service.py`、`nanobot/cron/service.py` -> `src/heartbeat/service.ts`、`src/cron/service.ts`
+- Agent 默认工具链补齐 `message/spawn`：
+路径：`nanobot/agent/tools/message.py`、`nanobot/agent/tools/spawn.py` -> `src/tools/impl/message.ts`、`src/tools/impl/spawn.ts`
 
 ### 3.2 差异文档与执行入口
 - 白名单差异文档：`migration/allowlist-differences.md`
@@ -49,6 +53,7 @@ npm run build
 - Provider：`tests/compat/providers.spec.ts`
 - Agent/Tools：`tests/compat/agent-loop.spec.ts`、`tests/compat/tools.spec.ts`
 - Session/Cron：`tests/compat/session.spec.ts`、`tests/compat/cron.spec.ts`
+- Heartbeat：`tests/compat/heartbeat.spec.ts`
 - Onboard：`tests/compat/onboard.spec.ts`
 - Channels/Gateway：`tests/compat/channels.spec.ts`、`tests/compat/gateway.spec.ts`
 

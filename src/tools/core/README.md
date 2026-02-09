@@ -5,6 +5,7 @@
 
 ## 核心功能
 - 定义 `AgentTool`、`ToolDefinition`、`ToolExecutionContext`、`ToolExecutionResult`。
+- 定义 `message/spawn` 的上下文回调协议（出站消息与后台任务触发）。
 - 定义标准工具错误结构。
 - 实现 `ToolRegistry` 统一注册与执行分发。
 
@@ -13,4 +14,4 @@
 - `createToolError()`
 
 ## Keywords
-tool interfaces, tool context, tool result, tool error, registry
+tool interfaces, tool context, tool result, tool error, message callback, spawn callback, registry

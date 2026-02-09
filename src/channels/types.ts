@@ -3,7 +3,19 @@ import type { NanobotConfig } from '../config/schema.js';
 /**
  * 当前支持的通道名称。
  */
-export type ChannelName = 'telegram' | 'discord' | 'feishu' | 'whatsapp';
+export type ChannelName = 'telegram' | 'discord' | 'feishu' | 'whatsapp' | 'dingtalk' | 'email';
+
+/**
+ * 通道媒体项。
+ */
+export interface ChannelMediaItem {
+  type: 'image' | 'voice' | 'audio' | 'file' | 'attachment';
+  path?: string;
+  url?: string;
+  name?: string;
+  transcription?: string;
+  sizeBytes?: number;
+}
 
 /**
  * 通道入站 payload（原始输入的统一形态）。
@@ -12,6 +24,7 @@ export interface ChannelInboundPayload {
   senderId: string;
   chatId: string;
   content: string;
+  media?: ChannelMediaItem[];
   metadata?: Record<string, unknown>;
 }
 
@@ -36,6 +49,7 @@ export interface ChannelAgentProcessor {
 export interface ChannelStatus {
   name: ChannelName;
   enabled: boolean;
+  running: boolean;
   allowFromCount: number;
   sentCount: number;
 }

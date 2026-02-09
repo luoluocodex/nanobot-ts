@@ -5,5 +5,13 @@ export {
   DiscordChannelAdapter,
   FeishuChannelAdapter,
   WhatsAppChannelAdapter,
+  DingTalkChannelAdapter,
+  EmailChannelAdapter,
 } from './adapters.js';
-export type { ChannelName, ChannelInboundPayload, ChannelAgentProcessor, ChannelStatus } from './types.js';
+export type {
+  ChannelName,
+  ChannelInboundPayload,
+  ChannelMediaItem,
+  ChannelAgentProcessor,
+  ChannelStatus,
+} from './types.js';

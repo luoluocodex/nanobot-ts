@@ -110,8 +110,15 @@ channels:
     - "discord"
     - "feishu"
     - "whatsapp"
+    - "dingtalk"
+    - "email"
   allow_from:
     must_be_enforced: true
+  media_pipeline:
+    telegram:
+      must_support_attachment_and_voice_marker: true
+    discord:
+      must_support_attachment_and_voice_marker: true
 
 tooling:
   must_preserve_tool_name_and_args_contract: true
@@ -120,6 +127,8 @@ tooling:
     - "web"
     - "cron"
     - "shell"
+    - "message"
+    - "spawn"
   safety_constraints:
     filesystem:
       must_restrict_to_workspace: true
@@ -127,6 +136,12 @@ tooling:
       must_apply_command_allowlist: true
       must_apply_timeout: true
       must_limit_output_size: true
+
+heartbeat_runtime:
+  required: true
+  heartbeat_file: "HEARTBEAT.md"
+  must_skip_when_empty: true
+  prompt_token: "HEARTBEAT_OK"
 
 error_contract:
   required_fields:

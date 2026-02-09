@@ -6,7 +6,7 @@
 ## 核心功能
 - 统一定义工具协议（definition/execute/result/error）。
 - 提供 `ToolRegistry` 执行分发。
-- 提供默认工具集：`filesystem`、`web`、`cron`、`shell`。
+- 提供默认工具集：`filesystem`、`web`、`cron`、`shell`、`message`、`spawn`。
 
 ## 关键模块
 - `core/`：工具接口、错误结构、注册器。
@@ -14,4 +14,4 @@
 - `factory.ts`：默认工具注册工厂。
 
 ## Keywords
-tool registry, filesystem tool, web tool, cron tool, shell tool, safety
+tool registry, filesystem tool, web tool, cron tool, shell tool, message tool, spawn tool, safety

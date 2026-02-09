@@ -36,3 +36,21 @@ export class WhatsAppChannelAdapter extends BaseChannelAdapter {
     super('whatsapp', config);
   }
 }
+
+/**
+ * DingTalk 通道适配器。
+ */
+export class DingTalkChannelAdapter extends BaseChannelAdapter {
+  constructor(config: ChannelConfig) {
+    super('dingtalk', config);
+  }
+}
+
+/**
+ * Email 通道适配器。
+ */
+export class EmailChannelAdapter extends BaseChannelAdapter {
+  constructor(config: ChannelConfig) {
+    super('email', config);
+  }
+}

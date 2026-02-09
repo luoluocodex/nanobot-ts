@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { CronStoreRepository } from '../../src/cron/store.js';
-import { CronTool, FilesystemTool, ShellTool } from '../../src/tools/index.js';
+import { CronTool, FilesystemTool, MessageTool, ShellTool, SpawnTool } from '../../src/tools/index.js';
 
 const tempDirs: string[] = [];
 
@@ -117,5 +117,67 @@ describe('tools compatibility', () => {
     expect(list.ok).toBe(true);
     expect(Array.isArray(list.data?.jobs)).toBe(true);
     expect((list.data?.jobs as unknown[]).length).toBe(1);
+  });
+
+  test('message tool publishes to current session target', async () => {
+    const context = await createContext();
+    const sent: Array<{ channel: string; chatId: string; content: string }> = [];
+    const tool = new MessageTool();
+
+    const result = await tool.execute(
+      {
+        content: 'hello from tool',
+      },
+      {
+        ...context,
+        publishMessage: async (message) => {
+          sent.push({
+            channel: message.channel,
+            chatId: message.chatId,
+            content: message.content,
+          });
+        },
+      },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(sent).toEqual([
+      {
+        channel: 'cli',
+        chatId: 'default',
+        content: 'hello from tool',
+      },
+    ]);
+  });
+
+  test('spawn tool starts background task through handler', async () => {
+    const context = await createContext();
+    const requests: string[] = [];
+    const tool = new SpawnTool();
+
+    const result = await tool.execute(
+      {
+        task: 'summarize latest commits',
+        label: 'summary',
+      },
+      {
+        ...context,
+        spawnTask: async (request) => {
+          requests.push(`${request.originChannel}:${request.originChatId}:${request.task}`);
+          return {
+            taskId: 'task-001',
+            label: request.label ?? 'default',
+            status: 'started',
+          };
+        },
+      },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(requests).toEqual(['cli:default:summarize latest commits']);
+    expect(result.data).toMatchObject({
+      taskId: 'task-001',
+      status: 'started',
+    });
   });
 });

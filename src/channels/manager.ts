@@ -3,16 +3,18 @@ import type { NanobotConfig } from '../config/schema.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import {
+  DingTalkChannelAdapter,
   DiscordChannelAdapter,
+  EmailChannelAdapter,
   FeishuChannelAdapter,
   TelegramChannelAdapter,
   WhatsAppChannelAdapter,
 } from './adapters.js';
-import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelName, ChannelStatus } from './types.js';
+import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
 import { getChannelConfig } from './types.js';
 
 /**
- * 四通道管理器：统一接入 bus，并将入站消息转发到 agent。
+ * 六通道管理器：统一接入 bus，并将入站消息转发到 agent。
  */
 export class ChannelManager {
   private readonly config: NanobotConfig;
@@ -36,6 +38,8 @@ export class ChannelManager {
     this.adapters.set('discord', new DiscordChannelAdapter(getChannelConfig(this.config, 'discord')));
     this.adapters.set('feishu', new FeishuChannelAdapter(getChannelConfig(this.config, 'feishu')));
     this.adapters.set('whatsapp', new WhatsAppChannelAdapter(getChannelConfig(this.config, 'whatsapp')));
+    this.adapters.set('dingtalk', new DingTalkChannelAdapter(getChannelConfig(this.config, 'dingtalk')));
+    this.adapters.set('email', new EmailChannelAdapter(getChannelConfig(this.config, 'email')));
 
     this.bus.onInbound(async (message) => {
       await this.handleInbound(message.channel as ChannelName, {
@@ -59,6 +63,40 @@ export class ChannelManager {
   }
 
   /**
+   * 启动所有已启用通道运行态。
+   */
+  async startAll(): Promise<void> {
+    for (const [name, adapter] of this.adapters.entries()) {
+      if (!adapter.isEnabled()) {
+        continue;
+      }
+      await adapter.start();
+      logInfo({
+        module: 'channels.manager',
+        action: 'channel_started',
+        detail: `channel=${name}`,
+      });
+    }
+  }
+
+  /**
+   * 停止所有通道运行态。
+   */
+  async stopAll(): Promise<void> {
+    for (const [name, adapter] of this.adapters.entries()) {
+      if (!adapter.isRunning()) {
+        continue;
+      }
+      await adapter.stop();
+      logInfo({
+        module: 'channels.manager',
+        action: 'channel_stopped',
+        detail: `channel=${name}`,
+      });
+    }
+  }
+
+  /**
    * 处理指定通道入站消息。
    */
   async handleInbound(channel: ChannelName, payload: ChannelInboundPayload): Promise<{ accepted: boolean; reason?: string }> {
@@ -79,7 +117,7 @@ export class ChannelManager {
       return { accepted: false, reason: 'sender_not_allowed' };
     }
 
-    const inbound = adapter.toInbound(payload);
+    const inbound = adapter.toInbound(this.normalizeInboundPayload(channel, payload));
     const sessionKey = toSessionKey(inbound);
     const agentResult = await this.agentProcessor.processDirect(inbound.content, sessionKey);
 
@@ -123,18 +161,58 @@ export class ChannelManager {
   }
 
   /**
-   * 返回四通道状态摘要。
+   * 返回六通道状态摘要。
    */
   getStatus(): ChannelStatus[] {
-    const names: ChannelName[] = ['telegram', 'discord', 'feishu', 'whatsapp'];
+    const names: ChannelName[] = ['telegram', 'discord', 'feishu', 'whatsapp', 'dingtalk', 'email'];
     return names.map((name) => {
       const adapter = this.adapters.get(name)!;
       return {
         name,
         enabled: adapter.isEnabled(),
+        running: adapter.isRunning(),
         allowFromCount: adapter.getAllowFromCount(),
         sentCount: adapter.getSentMessages().length,
       };
     });
+  }
+
+  /**
+   * 对 Telegram/Discord 入站媒体做内容归一化，生成可检索文本片段。
+   */
+  private normalizeInboundPayload(channel: ChannelName, payload: ChannelInboundPayload): ChannelInboundPayload {
+    if ((channel !== 'telegram' && channel !== 'discord') || !payload.media || payload.media.length === 0) {
+      return payload;
+    }
+
+    const mediaLines = payload.media.map((item) => this.mediaItemToLine(item));
+    const mergedContent = [payload.content, ...mediaLines]
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0)
+      .join('\n');
+    const metadata: Record<string, unknown> = {
+      ...(payload.metadata ?? {}),
+      mediaCount: payload.media.length,
+      media: payload.media,
+    };
+    return {
+      ...payload,
+      content: mergedContent || '[empty message]',
+      metadata,
+    };
+  }
+
+  /**
+   * 将单个媒体项渲染为统一文本片段。
+   */
+  private mediaItemToLine(item: ChannelMediaItem): string {
+    if (item.transcription && (item.type === 'voice' || item.type === 'audio')) {
+      return `[transcription: ${item.transcription}]`;
+    }
+    if (item.type === 'attachment' && typeof item.sizeBytes === 'number' && item.sizeBytes > 20 * 1024 * 1024) {
+      return `[attachment: ${item.name ?? 'file'} - too large]`;
+    }
+    const locator = item.path ?? item.url ?? item.name ?? item.type;
+    return `[${item.type}: ${locator}]`;
   }
 }
