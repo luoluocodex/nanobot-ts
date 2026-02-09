@@ -1,0 +1,73 @@
+version: 1
+source_of_truth:
+  upstream_repo: "HKUDS/nanobot"
+  baseline_ref: "cbca6297d61b71039a6b9a3b6e9090fb98b02b60"
+
+compatibility:
+  strict_mode: true
+  allowlist_differences:
+    - "web_readability_text_content"
+    - "llm_natural_language_output"
+    - "log_line_format"
+
+config:
+  path: "~/.nanobot/config.json"
+  must_preserve_fields: true
+  must_preserve_defaults: true
+  must_preserve_tolerance_behavior: true
+
+workspace:
+  must_preserve_structure: true
+  must_preserve_template_substitution: true
+  required_files:
+    - "AGENTS.md"
+
+session:
+  must_preserve_path: true
+  must_preserve_json_schema: true
+
+cron:
+  must_preserve_path: true
+  must_preserve_json_schema: true
+
+provider_resolve:
+  transport: "openai_compatible"
+  endpoint_path: "/v1/chat/completions"
+  must_preserve_selection_result: true
+  required_providers:
+    - "openrouter"
+    - "dashscope_qwen"
+    - "vllm"
+    - "local_gateway"
+
+gateway_ws:
+  must_preserve_event_schema: true
+  required_events:
+    - "inbound_message"
+    - "outbound_message"
+    - "heartbeat"
+    - "error"
+
+message_bus:
+  must_preserve_inbound_schema: true
+  must_preserve_outbound_schema: true
+  isolation_keys:
+    - "sessionId"
+    - "chatId"
+
+tooling:
+  must_preserve_tool_name_and_args_contract: true
+  required_tools:
+    - "filesystem"
+    - "web"
+    - "cron"
+    - "shell"
+
+error_contract:
+  required_fields:
+    - "code"
+    - "type"
+    - "message"
+  optional_fields:
+    - "details"
+  must_preserve_channel_error_mapping: true

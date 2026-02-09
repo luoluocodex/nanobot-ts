@@ -1,0 +1,62 @@
+- scope: cli
+  py_glob:
+    - "nanobot/cli/**"
+  ts_glob:
+    - "src/cli/**"
+  status: pending
+  parity:
+    - "command set includes onboard/agent/gateway/channels"
+
+- scope: config
+  py_glob:
+    - "nanobot/config/**"
+  ts_glob:
+    - "src/config/**"
+  status: pending
+  parity:
+    - "~/.nanobot/config.json schema keys and defaults"
+    - "env and cli override precedence"
+
+- scope: providers
+  py_glob:
+    - "nanobot/providers/**"
+  ts_glob:
+    - "src/providers/**"
+  status: pending
+  parity:
+    - "openrouter/qwen/vllm/local gateway resolve rules"
+    - "openai-compatible path uses /v1/chat/completions"
+    - "tool_calls and streaming normalization"
+
+- scope: agent
+  py_glob:
+    - "nanobot/agent/**"
+  ts_glob:
+    - "src/agent/**"
+    - "src/bus/**"
+  status: pending
+  parity:
+    - "agent loop orchestration and tool execution flow"
+    - "session isolation by sessionId/chatId"
+
+- scope: tools
+  py_glob:
+    - "nanobot/tools/**"
+  ts_glob:
+    - "src/tools/**"
+  status: pending
+  parity:
+    - "filesystem/web/cron/shell tool names and payload contract"
+    - "filesystem root guard and shell limits"
+
+- scope: channels
+  py_glob:
+    - "nanobot/channels/**"
+    - "bridge/**"
+  ts_glob:
+    - "src/channels/**"
+    - "src/gateway/**"
+  status: pending
+  parity:
+    - "telegram/discord/feishu/whatsapp inbound and outbound contract"
+    - "gateway websocket events and heartbeat/error behavior"
