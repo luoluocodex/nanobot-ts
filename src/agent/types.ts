@@ -5,6 +5,7 @@ import type { ToolExecutionResult } from '../tools/index.js';
 import type { SubagentManager } from './subagent.js';
 import type { ContextBuilder } from './context.js';
 import type { MemoryStore } from './memory.js';
+import type { SkillsLoader } from './skills.js';
 
 /**
  * AgentLoop 初始化参数。
@@ -22,6 +23,7 @@ export interface AgentLoopOptions {
   subagentManager?: SubagentManager;
   contextBuilder?: ContextBuilder;
   memoryStore?: MemoryStore;
+  skillsLoader?: SkillsLoader;
 }
 
 /**

@@ -9,6 +9,7 @@
 - 按 `maxToolIterations` 控制工具调用循环上限。
 - 通过 `ContextBuilder` 统一组装 system prompt、bootstrap 文件与记忆上下文。
 - 通过 `MemoryStore` 提供长期记忆与每日记忆读写能力（教学语义对齐上游）。
+- 通过 `SkillsLoader` 枚举与加载技能文档（支持 always 技能与摘要模式）。
 - 提供 `spawn` 后台子任务路径，并通过 `SubagentManager` 管理生命周期与异步回传。
 - 子任务完成后按 system-announce 语义触发主代理总结，再回传用户会话。
 
@@ -17,6 +18,7 @@
 - `SubagentManager`
 - `ContextBuilder`
 - `MemoryStore`
+- `SkillsLoader`
 - 类型：`AgentLoopOptions`、`AgentLoopResult`、`AgentToolCallTrace`
 
 ## Keywords

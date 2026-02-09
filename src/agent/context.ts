@@ -3,12 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import type { OpenAICompatMessage } from '../providers/types.js';
 import { MemoryStore } from './memory.js';
+import { SkillsLoader } from './skills.js';
 
 /**
  * ContextBuilder 构造参数。
  */
 export interface ContextBuilderOptions {
   memoryStore?: MemoryStore;
+  skillsLoader?: SkillsLoader;
 }
 
 /**
@@ -21,6 +23,7 @@ export interface ContextBuilderOptions {
 export class ContextBuilder {
   private readonly workspacePath: string;
   private readonly memoryStore: MemoryStore;
+  private readonly skillsLoader: SkillsLoader;
 
   /**
    * 启动时优先读取的 bootstrap 文件。
@@ -33,6 +36,7 @@ export class ContextBuilder {
   constructor(workspacePath: string, options?: ContextBuilderOptions) {
     this.workspacePath = workspacePath;
     this.memoryStore = options?.memoryStore ?? new MemoryStore(workspacePath);
+    this.skillsLoader = options?.skillsLoader ?? new SkillsLoader(workspacePath);
   }
 
   /**
@@ -87,7 +91,7 @@ export class ContextBuilder {
    *
    * @param options 可选会话信息（用于当前通道/会话标记）
    */
-  async buildSystemPrompt(options?: { channel?: string; chatId?: string }): Promise<string> {
+  async buildSystemPrompt(options?: { channel?: string; chatId?: string; skillNames?: string[] }): Promise<string> {
     const sections: string[] = [];
     sections.push(this.getIdentitySection());
 
@@ -99,6 +103,35 @@ export class ContextBuilder {
     const memory = (await this.memoryStore.getMemoryContext()).trim();
     if (memory.length > 0) {
       sections.push(`# Memory\n\n${memory}`);
+    }
+
+    const alwaysSkills = this.skillsLoader.getAlwaysSkills();
+    if (alwaysSkills.length > 0) {
+      const alwaysContent = this.skillsLoader.loadSkillsForContext(alwaysSkills);
+      if (alwaysContent.trim().length > 0) {
+        sections.push(`# Active Skills\n\n${alwaysContent}`);
+      }
+    }
+
+    if (options?.skillNames && options.skillNames.length > 0) {
+      const selectedContent = this.skillsLoader.loadSkillsForContext(options.skillNames);
+      if (selectedContent.trim().length > 0) {
+        sections.push(`# Requested Skills\n\n${selectedContent}`);
+      }
+    }
+
+    const skillsSummary = this.skillsLoader.buildSkillsSummary();
+    if (skillsSummary.trim().length > 0) {
+      sections.push(
+        [
+          '# Skills',
+          '',
+          'The following skills extend your capabilities.',
+          'Read SKILL.md before using a specific skill in critical tasks.',
+          '',
+          skillsSummary,
+        ].join('\n'),
+      );
     }
 
     if (options?.channel && options?.chatId) {
@@ -116,7 +149,7 @@ export class ContextBuilder {
    */
   async buildConversationMessages(
     history: Array<{ role: string; content: string }>,
-    options?: { channel?: string; chatId?: string },
+    options?: { channel?: string; chatId?: string; skillNames?: string[] },
   ): Promise<OpenAICompatMessage[]> {
     const messages: OpenAICompatMessage[] = [
       {

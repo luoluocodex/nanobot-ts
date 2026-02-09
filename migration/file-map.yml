@@ -163,11 +163,9 @@ scopes:
       - upstream: "nanobot/agent/skills.py"
         ts:
           - "src/agent/skills.ts"
-        state: missing
-        severity: blocking
-        target_date: 2026-02-18
-        diff_type: one_to_one
-        note: "Builtin/workspace skill loader not implemented as dedicated module"
+        state: done
+        diff_type: rename
+        note: "SkillsLoader implemented for workspace+builtin discovery and summary output"
       - upstream: "nanobot/agent/__init__.py"
         ts:
           - "src/agent/index.ts"

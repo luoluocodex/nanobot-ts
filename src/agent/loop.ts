@@ -73,8 +73,15 @@ export class AgentLoop {
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
     if (options.contextBuilder) {
       this.contextBuilder = options.contextBuilder;
-    } else if (options.memoryStore) {
-      this.contextBuilder = new ContextBuilder(this.workspacePath, { memoryStore: options.memoryStore });
+    } else if (options.memoryStore || options.skillsLoader) {
+      const contextOptions: ConstructorParameters<typeof ContextBuilder>[1] = {};
+      if (options.memoryStore) {
+        contextOptions.memoryStore = options.memoryStore;
+      }
+      if (options.skillsLoader) {
+        contextOptions.skillsLoader = options.skillsLoader;
+      }
+      this.contextBuilder = new ContextBuilder(this.workspacePath, contextOptions);
     } else {
       this.contextBuilder = new ContextBuilder(this.workspacePath);
     }
