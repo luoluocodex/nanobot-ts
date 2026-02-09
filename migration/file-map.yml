@@ -76,3 +76,18 @@
   parity:
     - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
     - "phase4 completed: GatewayServer websocket bridge + bus outbound broadcast + heartbeat/error contract"
+
+- scope: release
+  py_glob:
+    - "docker/**"
+  ts_glob:
+    - "Dockerfile"
+    - "docker/**"
+    - ".github/workflows/**"
+    - "scripts/regression/**"
+    - "migration/allowlist-differences.md"
+  status: done
+  parity:
+    - "phase5 completed: linux/docker regression scripts"
+    - "docker healthcheck and restart policy (unless-stopped)"
+    - "allowlist differences documented and linked to api-compat spec"

@@ -18,7 +18,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "onboard": "tsx src/cli/index.ts onboard"
+    "onboard": "tsx src/cli/index.ts onboard",
+    "regression:linux": "bash scripts/regression/linux-regression.sh",
+    "regression:docker": "bash scripts/regression/docker-regression.sh"
   },
   "dependencies": {
     "commander": "^12.1.0",

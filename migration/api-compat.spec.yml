@@ -9,6 +9,7 @@ compatibility:
     - "web_readability_text_content"
     - "llm_natural_language_output"
     - "log_line_format"
+  allowlist_doc: "migration/allowlist-differences.md"
 
 config:
   path: "~/.nanobot/config.json"
@@ -135,3 +136,15 @@ error_contract:
   optional_fields:
     - "details"
   must_preserve_channel_error_mapping: true
+
+release_runtime:
+  linux:
+    required_scripts:
+      - "scripts/regression/linux-regression.sh"
+  docker:
+    required_scripts:
+      - "scripts/regression/docker-regression.sh"
+    required_compose_files:
+      - "docker/compose.runtime.yml"
+    must_define_healthcheck: true
+    restart_policy: "unless-stopped"
