@@ -3,19 +3,21 @@
     - "nanobot/cli/**"
   ts_glob:
     - "src/cli/**"
-  status: pending
+  status: done
   parity:
     - "command set includes onboard/agent/gateway/channels"
+    - "status command added for phase0 docker entrypoint compatibility"
 
 - scope: config
   py_glob:
     - "nanobot/config/**"
   ts_glob:
     - "src/config/**"
-  status: pending
+  status: doing
   parity:
     - "~/.nanobot/config.json schema keys and defaults"
     - "env and cli override precedence"
+    - "phase0 completed: default config + load/save + onboard generation"
 
 - scope: providers
   py_glob:
