@@ -12,7 +12,7 @@
 本仓库为 **NanoBot TypeScript 迁移工程**，主要入口与约束如下：
 - 迁移方案：`Nanobot_TS_Migration_Plan.md`
 - 治理目录：`migration/`
-- 运行环境：Linux + Docker + Node.js 20
+- 运行环境：Linux + Docker + Node.js 22
 
 ---
 
@@ -28,7 +28,7 @@
 ## 2. 硬性约束（不得违反）
 
 ### 2.1 技术栈约束（固定）
-- Node.js **20.x**
+- Node.js **22.x**
 - TypeScript **strict 模式**
 - 模块系统与构建配置必须在仓库内保持统一
 - 默认运行环境：Linux（Docker 优先）
