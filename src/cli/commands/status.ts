@@ -24,11 +24,12 @@ export function registerStatusCommand(program: Command): void {
       console.log(`- default model: ${loaded.config.agents.defaults.model}`);
       console.log(`- gateway: ${loaded.config.gateway.host}:${loaded.config.gateway.port}`);
       if (resolvedProvider) {
+        const endpoint = resolvedProvider.baseURL ?? 'native-sdk';
         console.log(
-          `- provider: ${resolvedProvider.logicalName} (${resolvedProvider.name}) @ ${resolvedProvider.baseURL} [${resolvedProvider.source}]`,
+          `- provider: ${resolvedProvider.logicalName} (${resolvedProvider.name}) @ ${endpoint} [${resolvedProvider.source}]`,
         );
       } else {
-        console.log('- provider: not resolved (missing API key/baseURL in config)');
+        console.log('- provider: not resolved (missing required provider config)');
       }
     });
 }

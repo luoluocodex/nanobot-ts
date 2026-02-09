@@ -1,7 +1,7 @@
 import { ensureDir } from '../utils/fs.js';
 import { parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
-import { OpenAICompatClient, ProviderRegistry } from '../providers/index.js';
+import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../providers/index.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
 import { SessionManager } from '../session/index.js';
 import { CronStoreRepository } from '../cron/store.js';
@@ -28,6 +28,7 @@ export class AgentLoop {
   private readonly cronStore: CronStoreRepository;
   private readonly toolRegistry: ToolRegistry;
   private readonly providerRegistry: ProviderRegistry;
+  private readonly providerFactory: ProviderFactory;
   private readonly fetchImpl: typeof fetch;
   private readonly maxToolIterations: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
@@ -48,6 +49,7 @@ export class AgentLoop {
     this.cronStore = options.cronStore ?? new CronStoreRepository();
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.providerRegistry = options.providerRegistry ?? new ProviderRegistry(this.config);
+    this.providerFactory = options.providerFactory ?? new ProviderFactory({ fetchImpl: this.fetchImpl });
     this.publishOutbound = options.publishOutbound;
     this.toolRegistry =
       options.toolRegistry ??
@@ -163,13 +165,12 @@ export class AgentLoop {
       return fallback;
     }
 
-    const client = this.createClient(resolvedProvider.baseURL, resolvedProvider.headers);
+    const provider = this.createProvider(resolvedProvider);
     try {
-      const response = await client.chat({
+      const response = await provider.chat({
         model: resolvedProvider.model,
         messages: await this.buildConversationMessages(session.getHistory(), sessionKey),
-        tool_choice: 'none',
-        max_tokens: this.config.agents.defaults.maxTokens,
+        maxTokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
       });
       const content = response.content.trim() || (completion.status === 'ok' ? completion.result : completion.status);
@@ -244,14 +245,13 @@ export class AgentLoop {
   }
 
   /**
-   * 创建 OpenAI-compatible 客户端实例。
-   * 每轮请求按当前解析出的 provider 动态构造。
+   * 创建统一 Provider 门面实例。
+   * 每轮请求按当前解析出的 provider 动态构造，优先原生 SDK，失败回退 OpenAI-compatible。
    */
-  private createClient(baseURL: string, headers: Record<string, string>): OpenAICompatClient {
-    return new OpenAICompatClient({
-      baseURL,
-      headers,
-      fetchImpl: this.fetchImpl,
+  private createProvider(resolvedProvider: NonNullable<ReturnType<ProviderRegistry['resolve']>>): LiteLLMProvider {
+    return new LiteLLMProvider({
+      resolvedProvider,
+      providerFactory: this.providerFactory,
     });
   }
 
@@ -296,7 +296,7 @@ export class AgentLoop {
         };
       }
 
-      const client = this.createClient(resolvedProvider.baseURL, resolvedProvider.headers);
+      const provider = this.createProvider(resolvedProvider);
       logInfo({
         module: 'agent.loop',
         action: 'chat_request',
@@ -307,12 +307,11 @@ export class AgentLoop {
 
       let response;
       try {
-        response = await client.chat({
+        response = await provider.chat({
           model: resolvedProvider.model,
           messages: conversationMessages,
           tools: toolDefinitions,
-          tool_choice: 'auto',
-          max_tokens: this.config.agents.defaults.maxTokens,
+          maxTokens: this.config.agents.defaults.maxTokens,
           temperature: this.config.agents.defaults.temperature,
         });
       } catch (error) {

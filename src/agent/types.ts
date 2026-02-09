@@ -17,6 +17,7 @@ export interface AgentLoopOptions {
   cronStore?: import('../cron/store.js').CronStoreRepository;
   toolRegistry?: import('../tools/index.js').ToolRegistry;
   providerRegistry?: import('../providers/index.js').ProviderRegistry;
+  providerFactory?: import('../providers/index.js').ProviderFactory;
   fetchImpl?: typeof fetch;
   maxToolIterations?: number;
   publishOutbound?: (message: OutboundMessage) => Promise<void>;
