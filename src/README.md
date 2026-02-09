@@ -10,6 +10,7 @@
 - 提供上游兼容的数据层（`sessions/*.jsonl`、`cron/jobs.json`）。
 - 提供 OpenAI-compatible Provider 解析能力。
 - 提供 AgentLoop + Tools（含 `message/spawn`）执行闭环。
+- 提供内置技能目录与技能文档加载基础能力（`src/skills`）。
 - 提供六通道接入与统一消息总线闭环。
 - 提供 gateway WebSocket 事件桥接与心跳/错误事件协议。
 - 提供 heartbeat runtime 周期唤醒与任务检查。
@@ -19,6 +20,7 @@
 - `config/`：配置 schema 与 loader。
 - `providers/`：provider 解析与 OpenAI-compatible 客户端。
 - `agent/`：AgentLoop 与工具调用闭环。
+- `skills/`：内置技能文档与辅助脚本。
 - `tools/`：工具注册与实现。
 - `channels/`：六通道适配器与管理器。
 - `bus/`：统一消息协议与事件总线。
@@ -28,4 +30,4 @@
 - `heartbeat/`：周期唤醒与 HEARTBEAT.md 检查。
 
 ## Keywords
-nanobot-ts, cli, config, providers, agent loop, tools, channels, gateway websocket, message bus, session, cron, heartbeat
+nanobot-ts, cli, config, providers, agent loop, skills, tools, channels, gateway websocket, message bus, session, cron, heartbeat

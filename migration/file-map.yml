@@ -367,70 +367,52 @@ scopes:
   - scope: skills
     upstream_root: "nanobot/skills/"
     ts_root: "src/skills/"
-    status: in_progress
+    status: done
     file_map:
       - upstream: "nanobot/skills/README.md"
         ts:
           - "src/skills/README.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-18
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/cron/SKILL.md"
         ts:
           - "src/skills/cron/SKILL.md"
-        state: missing
-        severity: blocking
-        target_date: 2026-02-18
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/github/SKILL.md"
         ts:
           - "src/skills/github/SKILL.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/skill-creator/SKILL.md"
         ts:
           - "src/skills/skill-creator/SKILL.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/summarize/SKILL.md"
         ts:
           - "src/skills/summarize/SKILL.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/weather/SKILL.md"
         ts:
           - "src/skills/weather/SKILL.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/tmux/SKILL.md"
         ts:
           - "src/skills/tmux/SKILL.md"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/tmux/scripts/find-sessions.sh"
         ts:
           - "src/skills/tmux/scripts/find-sessions.sh"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/tmux/scripts/wait-for-text.sh"
         ts:
           - "src/skills/tmux/scripts/wait-for-text.sh"
-        state: missing
-        severity: warning
-        target_date: 2026-02-20
+        state: done
         diff_type: one_to_one
 
   - scope: bridge
