@@ -1,14 +1,14 @@
-import { MessageBus, toSessionKey, type OutboundMessage } from '../bus/index.js';
+import { MessageBus, toSessionKey, type InboundMediaItem, type OutboundMessage } from '../bus/index.js';
 import type { NanobotConfig } from '../config/schema.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import {
-  DingTalkChannelAdapter,
-  DiscordChannelAdapter,
-  EmailChannelAdapter,
-  FeishuChannelAdapter,
-  TelegramChannelAdapter,
-  WhatsAppChannelAdapter,
+  DingTalkChannel,
+  DiscordChannel,
+  EmailChannel,
+  FeishuChannel,
+  TelegramChannel,
+  WhatsAppChannel,
 } from './adapters.js';
 import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
 import { getChannelConfig } from './types.js';
@@ -34,20 +34,31 @@ export class ChannelManager {
     this.agentProcessor = options.agentProcessor;
     this.bus = options.bus ?? new MessageBus();
 
-    this.adapters.set('telegram', new TelegramChannelAdapter(getChannelConfig(this.config, 'telegram')));
-    this.adapters.set('discord', new DiscordChannelAdapter(getChannelConfig(this.config, 'discord')));
-    this.adapters.set('feishu', new FeishuChannelAdapter(getChannelConfig(this.config, 'feishu')));
-    this.adapters.set('whatsapp', new WhatsAppChannelAdapter(getChannelConfig(this.config, 'whatsapp')));
-    this.adapters.set('dingtalk', new DingTalkChannelAdapter(getChannelConfig(this.config, 'dingtalk')));
-    this.adapters.set('email', new EmailChannelAdapter(getChannelConfig(this.config, 'email')));
+    this.adapters.set('telegram', new TelegramChannel(getChannelConfig(this.config, 'telegram')));
+    this.adapters.set('discord', new DiscordChannel(getChannelConfig(this.config, 'discord')));
+    this.adapters.set('feishu', new FeishuChannel(getChannelConfig(this.config, 'feishu')));
+    this.adapters.set('whatsapp', new WhatsAppChannel(getChannelConfig(this.config, 'whatsapp')));
+    this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
+    this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
 
     this.bus.onInbound(async (message) => {
-      await this.handleInbound(message.channel as ChannelName, {
+      const payload: {
+        senderId: string;
+        chatId: string;
+        content: string;
+        media?: ChannelMediaItem[];
+        metadata?: Record<string, unknown>;
+      } = {
         senderId: message.senderId,
         chatId: message.chatId,
         content: message.content,
         metadata: message.metadata,
-      });
+      };
+      const media = this.toChannelMedia(message.media);
+      if (media && media.length > 0) {
+        payload.media = media;
+      }
+      await this.handleInbound(message.channel as ChannelName, payload);
     });
 
     this.bus.onOutbound(async (message) => {
@@ -214,5 +225,39 @@ export class ChannelManager {
     }
     const locator = item.path ?? item.url ?? item.name ?? item.type;
     return `[${item.type}: ${locator}]`;
+  }
+
+  /**
+   * 将 bus 媒体数组收敛为通道媒体类型，丢弃未知 type。
+   */
+  private toChannelMedia(media: InboundMediaItem[] | undefined): ChannelMediaItem[] | undefined {
+    if (!media || media.length === 0) {
+      return undefined;
+    }
+    const normalized: ChannelMediaItem[] = [];
+    for (const item of media) {
+      const type = item.type;
+      if (type !== 'image' && type !== 'voice' && type !== 'audio' && type !== 'file' && type !== 'attachment') {
+        continue;
+      }
+      const mediaItem: ChannelMediaItem = { type };
+      if (typeof item.path === 'string') {
+        mediaItem.path = item.path;
+      }
+      if (typeof item.url === 'string') {
+        mediaItem.url = item.url;
+      }
+      if (typeof item.name === 'string') {
+        mediaItem.name = item.name;
+      }
+      if (typeof item.transcription === 'string') {
+        mediaItem.transcription = item.transcription;
+      }
+      if (typeof item.sizeBytes === 'number' && Number.isFinite(item.sizeBytes)) {
+        mediaItem.sizeBytes = item.sizeBytes;
+      }
+      normalized.push(mediaItem);
+    }
+    return normalized;
   }
 }

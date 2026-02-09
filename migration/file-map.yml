@@ -39,13 +39,22 @@
   ts_glob:
     - "src/agent/**"
     - "src/bus/**"
-  status: done
+  status: in_progress
   parity:
     - "agent loop orchestration and tool execution flow"
     - "session isolation by sessionId/chatId"
     - "session store format aligned to ~/.nanobot/sessions/*.jsonl (phase1)"
     - "phase3 completed: messages -> llm -> tool_calls -> tools -> llm loop"
-    - "phase6 completed: spawn background path with asynchronous result delivery"
+    - "phase6 partial: SubagentManager introduced for background lifecycle and async completion callback"
+  file_map:
+    - py: "nanobot/agent/loop.py"
+      ts: "src/agent/loop.ts"
+      state: partial
+      note: "tool loop aligned; prompt and provider wiring differ in implementation details"
+    - py: "nanobot/agent/subagent.py"
+      ts: "src/agent/subagent.ts"
+      state: partial
+      note: "managerized spawn lifecycle aligned; result announce path still outbound-direct instead of system inbound injection"
 
 - scope: tools
   py_glob:
@@ -65,11 +74,33 @@
     - "nanobot/channels/**"
   ts_glob:
     - "src/channels/**"
-  status: done
+  status: in_progress
   parity:
     - "telegram/discord/feishu/whatsapp/dingtalk/email inbound and outbound contract"
     - "phase4 completed: ChannelManager + bus integration + allowFrom/session isolation"
+    - "phase6 partial: telegram/discord/feishu/whatsapp outbound runtime transport implemented with fallback recording"
     - "phase6 completed: telegram/discord media normalization chain (attachment/voice transcription marker)"
+  file_map:
+    - py: "nanobot/channels/manager.py"
+      ts: "src/channels/manager.ts"
+      state: partial
+      note: "manager lifecycle aligned; inbound long-connection ownership remains channel-specific backlog"
+    - py: "nanobot/channels/telegram.py"
+      ts: "src/channels/telegram.ts"
+      state: partial
+      note: "real outbound transport added; long-polling inbound and media download/transcription not yet full parity"
+    - py: "nanobot/channels/discord.py"
+      ts: "src/channels/discord.ts"
+      state: partial
+      note: "real outbound transport added; gateway websocket inbound loop pending"
+    - py: "nanobot/channels/feishu.py"
+      ts: "src/channels/feishu.ts"
+      state: partial
+      note: "direct OpenAPI outbound added; websocket long connection pending"
+    - py: "nanobot/channels/whatsapp.py"
+      ts: "src/channels/whatsapp.ts"
+      state: partial
+      note: "bridge websocket outbound aligned; inbound bridge event consume pending"
 
 - scope: gateway
   py_glob:
@@ -81,6 +112,12 @@
     - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
     - "phase4 completed: GatewayServer websocket bridge + bus outbound broadcast + heartbeat/error contract"
     - "phase6 completed: gateway runtime wires cron service and heartbeat service"
+    - "phase6 completed: inbound_message supports optional media field and passes through bus"
+  file_map:
+    - py: "bridge/server.py"
+      ts: "src/gateway/server.ts"
+      state: partial
+      note: "event bridge aligned; transport-specific media gateway behaviors still differ"
 
 - scope: release
   py_glob:

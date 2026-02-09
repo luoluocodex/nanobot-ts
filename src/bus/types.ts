@@ -1,12 +1,25 @@
 /**
  * 入站消息结构：由各通道标准化后写入 bus。
  */
+export interface InboundMediaItem {
+  type: string;
+  path?: string;
+  url?: string;
+  name?: string;
+  transcription?: string;
+  sizeBytes?: number;
+}
+
+/**
+ * 入站消息结构：由各通道标准化后写入 bus。
+ */
 export interface InboundMessage {
   channel: string;
   senderId: string;
   chatId: string;
   content: string;
   timestamp: string;
+  media?: InboundMediaItem[];
   metadata: Record<string, unknown>;
 }
 

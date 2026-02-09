@@ -83,6 +83,12 @@
 - 所有子目录同样必须遵循该规则。
 - 以源代码为“事实”，若“事实”有改动，则必须同步修改对应目录的 `README.md`。
 
+### 2.10 上游语义与命名对齐规范（Mandatory，固定）
+- 以 `HKUDS/nanobot` 运行语义为准，关键域（`channels/agent/providers/gateway/tools`）禁止长期保留“仅适配壳”实现。
+- 关键模块优先采用与上游一致的文件命名（如 `telegram/discord/feishu/subagent`）；若不能同名，必须在 `migration/file-map.yml` 记录映射与原因。
+- 关键链路（通道收发、媒体处理、subagent、gateway 事件）必须以真实运行路径验收，不以 mock 闭环替代。
+- 任何“暂未对齐”项必须在交付说明中显式列出，不得默认视为完成。
+
 ---
 
 ## 3. 工程清单与职责边界
@@ -152,6 +158,7 @@
 - 对关键目录做差异分析并更新 `migration/file-map.yml`
 - 使用 `migration/scripts/export-fixtures-for-ts.sh` 导出 fixtures 并跑兼容测试
 - 最后修改业务代码
+- 修改关键模块前，必须先对照上游同名文件（或映射文件）确认语义差异
 
 ---
 
@@ -168,11 +175,13 @@
 - `npm run typecheck`（若脚本存在）
 - 执行注释完整性检查（类/方法文档注释与关键代码注释）
 - 执行源码目录 `README.md` 完整性检查（目录存在性 + 内容同步）
+- 执行关键模块映射检查（`migration/file-map.yml` 是否覆盖文件级映射与状态）
 
 ### Stage 2：测试
 - `npm test`（若脚本存在）
 - 优先运行兼容测试：`tests/compat`
 - 测试前复核注释是否与实现一致，避免注释与行为偏离
+- 关键对齐项需补充真实链路测试（通道发送、gateway 入站媒体、subagent 回传语义）
 
 ### Stage 3：容器验证
 - `docker build` + 最小启动验证
@@ -188,3 +197,4 @@
 3. 验证结果（已执行命令与结论）
 4. 行为影响说明（Yes/No；若 Yes，说明影响面与回滚点）
 5. 与上游对齐状态（baseline 是否变化）
+6. 尚未对齐项清单（若为空，明确写“无”）

@@ -12,10 +12,57 @@ function pickString(value: Record<string, unknown>, key: string): string | null 
   return target;
 }
 
+function toMediaItem(input: unknown): GatewayInboundMediaItem | null {
+  if (!isRecord(input)) {
+    return null;
+  }
+  const type = pickString(input, 'type');
+  if (type !== 'image' && type !== 'voice' && type !== 'audio' && type !== 'file' && type !== 'attachment') {
+    return null;
+  }
+  const path = pickString(input, 'path');
+  const url = pickString(input, 'url');
+  const name = pickString(input, 'name');
+  const transcription = pickString(input, 'transcription');
+  const rawSizeBytes = input.sizeBytes;
+  const sizeBytes = typeof rawSizeBytes === 'number' && Number.isFinite(rawSizeBytes) ? rawSizeBytes : undefined;
+  const item: GatewayInboundMediaItem = {
+    type,
+  };
+  if (path) {
+    item.path = path;
+  }
+  if (url) {
+    item.url = url;
+  }
+  if (name) {
+    item.name = name;
+  }
+  if (transcription) {
+    item.transcription = transcription;
+  }
+  if (typeof sizeBytes === 'number') {
+    item.sizeBytes = sizeBytes;
+  }
+  return item;
+}
+
 /**
  * 网关事件名：与迁移契约保持一致。
  */
 export type GatewayEventName = 'inbound_message' | 'outbound_message' | 'heartbeat' | 'error';
+
+/**
+ * inbound_message 事件 payload。
+ */
+export interface GatewayInboundMediaItem {
+  type: 'image' | 'voice' | 'audio' | 'file' | 'attachment';
+  path?: string;
+  url?: string;
+  name?: string;
+  transcription?: string;
+  sizeBytes?: number;
+}
 
 /**
  * inbound_message 事件 payload。
@@ -25,6 +72,7 @@ export interface GatewayInboundPayload {
   senderId: string;
   chatId: string;
   content: string;
+  media?: GatewayInboundMediaItem[];
   metadata: Record<string, unknown>;
 }
 
@@ -148,20 +196,29 @@ export function parseGatewayInboundPayload(payload: unknown): GatewayInboundPayl
     return null;
   }
   const metadata = isRecord(payload.metadata) ? payload.metadata : {};
-  return {
+  const media = Array.isArray(payload.media)
+    ? payload.media
+        .map((item) => toMediaItem(item))
+        .filter((item): item is GatewayInboundMediaItem => item !== null)
+    : undefined;
+  const inbound: GatewayInboundPayload = {
     channel,
     senderId,
     chatId,
     content,
     metadata,
   };
+  if (media && media.length > 0) {
+    inbound.media = media;
+  }
+  return inbound;
 }
 
 /**
  * 将网关 inbound payload 转换为内部总线 InboundMessage。
  */
 export function toInboundMessage(payload: GatewayInboundPayload): InboundMessage {
-  return {
+  const inbound: InboundMessage = {
     channel: payload.channel,
     senderId: payload.senderId,
     chatId: payload.chatId,
@@ -169,6 +226,10 @@ export function toInboundMessage(payload: GatewayInboundPayload): InboundMessage
     timestamp: new Date().toISOString(),
     metadata: payload.metadata,
   };
+  if (payload.media && payload.media.length > 0) {
+    inbound.media = payload.media;
+  }
+  return inbound;
 }
 
 /**

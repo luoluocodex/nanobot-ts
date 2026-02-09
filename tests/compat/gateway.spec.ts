@@ -124,6 +124,64 @@ describe('gateway websocket compatibility', () => {
     expect(manager.getSentMessages('telegram')).toHaveLength(1);
   });
 
+  test('gateway inbound media is preserved and reaches channel media normalization', async () => {
+    const bus = new MessageBus();
+    const config = createDefaultConfig();
+    config.channels.telegram.enabled = true;
+
+    const inputs: string[] = [];
+    const manager = new ChannelManager({
+      config,
+      bus,
+      agentProcessor: {
+        async processDirect(input: string) {
+          inputs.push(input);
+          return { content: `echo:${input}` };
+        },
+      },
+    });
+    const server = new GatewayServer({
+      host: '127.0.0.1',
+      port: 0,
+      heartbeatIntervalMs: 1000,
+      bus,
+    });
+
+    servers.push(server);
+    await server.start();
+    const port = server.getBoundPort();
+    expect(port).not.toBeNull();
+
+    const socket = await connectGateway(`ws://127.0.0.1:${port!}/ws`);
+    sockets.push(socket);
+
+    socket.send(
+      JSON.stringify({
+        event: 'inbound_message',
+        requestId: 'req-inbound-media-1',
+        payload: {
+          channel: 'telegram',
+          senderId: 'u-002',
+          chatId: 'chat-002',
+          content: 'hello media',
+          media: [
+            { type: 'voice', transcription: 'meeting starts at nine' },
+            { type: 'attachment', name: 'slides.pdf', sizeBytes: 25 * 1024 * 1024 },
+          ],
+          metadata: {
+            source: 'gateway_media_test',
+          },
+        },
+      }),
+    );
+
+    const outboundEvent = await waitForSocketEvent(socket, (event) => event.event === 'outbound_message');
+    expect(outboundEvent.payload.channel).toBe('telegram');
+    expect(inputs[0]).toContain('[transcription: meeting starts at nine]');
+    expect(inputs[0]).toContain('[attachment: slides.pdf - too large]');
+    expect(manager.getSentMessages('telegram')).toHaveLength(1);
+  });
+
   test('server pushes heartbeat event', async () => {
     const server = new GatewayServer({
       host: '127.0.0.1',

@@ -244,13 +244,24 @@ export class GatewayServer {
       return;
     }
 
-    const inboundEvent = this.createEvent('inbound_message', {
+    const inboundPayloadForEvent: {
+      channel: string;
+      senderId: string;
+      chatId: string;
+      content: string;
+      media?: import('./types.js').GatewayInboundMediaItem[];
+      metadata: Record<string, unknown>;
+    } = {
       channel: inboundPayload.channel,
       senderId: inboundPayload.senderId,
       chatId: inboundPayload.chatId,
       content: inboundPayload.content,
       metadata: inboundPayload.metadata,
-    }, frame.requestId);
+    };
+    if (inboundPayload.media && inboundPayload.media.length > 0) {
+      inboundPayloadForEvent.media = inboundPayload.media;
+    }
+    const inboundEvent = this.createEvent('inbound_message', inboundPayloadForEvent, frame.requestId);
     this.dispatchEvent(inboundEvent);
 
     try {

@@ -5,16 +5,16 @@ import type { ChannelConfig, ChannelInboundPayload, ChannelName } from './types.
 /**
  * 通道适配器基础类：封装 allowFrom、标准化入站和记录出站。
  */
-export class BaseChannelAdapter {
+export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   readonly name: ChannelName;
-  private readonly config: ChannelConfig;
+  protected readonly config: TConfig;
   private readonly sentMessages: OutboundMessage[] = [];
   private running = false;
 
   /**
    * 创建通道适配器。
    */
-  constructor(name: ChannelName, config: ChannelConfig) {
+  constructor(name: ChannelName, config: TConfig) {
     this.name = name;
     this.config = config;
   }
@@ -69,7 +69,7 @@ export class BaseChannelAdapter {
    * 标准化入站消息。
    */
   toInbound(payload: ChannelInboundPayload): InboundMessage {
-    return {
+    const inbound: InboundMessage = {
       channel: this.name,
       senderId: payload.senderId,
       chatId: payload.chatId,
@@ -77,13 +77,17 @@ export class BaseChannelAdapter {
       timestamp: new Date().toISOString(),
       metadata: payload.metadata ?? {},
     };
+    if (payload.media && payload.media.length > 0) {
+      inbound.media = payload.media;
+    }
+    return inbound;
   }
 
   /**
    * 发送出站消息（Phase 4 使用内存记录作为默认发送实现）。
    */
   async send(message: OutboundMessage): Promise<void> {
-    this.sentMessages.push(message);
+    this.recordSentMessage(message);
     logInfo({
       module: `channels.${this.name}`,
       action: 'send_message',
@@ -104,5 +108,12 @@ export class BaseChannelAdapter {
    */
   getAllowFromCount(): number {
     return this.config.allowFrom.length;
+  }
+
+  /**
+   * 记录出站消息（用于测试、诊断与 fallback 行为）。
+   */
+  protected recordSentMessage(message: OutboundMessage): void {
+    this.sentMessages.push(message);
   }
 }

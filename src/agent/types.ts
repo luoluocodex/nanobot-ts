@@ -2,6 +2,7 @@ import type { NanobotConfig } from '../config/schema.js';
 import type { OutboundMessage } from '../bus/index.js';
 import type { ResolvedProvider } from '../providers/types.js';
 import type { ToolExecutionResult } from '../tools/index.js';
+import type { SubagentManager } from './subagent.js';
 
 /**
  * AgentLoop 初始化参数。
@@ -16,6 +17,7 @@ export interface AgentLoopOptions {
   fetchImpl?: typeof fetch;
   maxToolIterations?: number;
   publishOutbound?: (message: OutboundMessage) => Promise<void>;
+  subagentManager?: SubagentManager;
 }
 
 /**

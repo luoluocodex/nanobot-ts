@@ -16,7 +16,7 @@
 ## 3. 上游功能一致性核对结论（2026-02-09）
 以下结论基于对上游 Python 源码与本仓库 TS 源码逐项对照：
 
-### 3.1 已对齐（按迁移计划范围）
+### 3.1 已对齐（当前实现）
 - 配置结构与加载：
 路径：`nanobot/config/schema.py`、`nanobot/config/loader.py` -> `src/config/schema.ts`、`src/config/loader.ts`
 - Provider 核心解析与 OpenAI-compatible 路径（`/v1/chat/completions`）：
@@ -33,8 +33,20 @@
 路径：`nanobot/heartbeat/service.py`、`nanobot/cron/service.py` -> `src/heartbeat/service.ts`、`src/cron/service.ts`
 - Agent 默认工具链补齐 `message/spawn`：
 路径：`nanobot/agent/tools/message.py`、`nanobot/agent/tools/spawn.py` -> `src/tools/impl/message.ts`、`src/tools/impl/spawn.ts`
+- Gateway 入站媒体字段贯通：
+路径：`bridge/*` -> `src/gateway/types.ts`、`src/gateway/server.ts`、`src/channels/manager.ts`
+- 通道真实发送链路（已落地）：
+路径：`nanobot/channels/telegram.py`、`nanobot/channels/discord.py`、`nanobot/channels/feishu.py`、`nanobot/channels/whatsapp.py` -> `src/channels/telegram.ts`、`src/channels/discord.ts`、`src/channels/feishu.ts`、`src/channels/whatsapp.ts`
+- 子代理管理器拆分（已落地）：
+路径：`nanobot/agent/subagent.py` -> `src/agent/subagent.ts`
 
-### 3.2 差异文档与执行入口
+### 3.2 仍待补齐（Phase 6 持续项）
+- Feishu WebSocket 长连接入站语义（当前为直连 OpenAPI 出站 + gateway 入站）。
+- Telegram/Discord 真实 SDK 入站循环与媒体下载/转写全链路（当前媒体链路已在 gateway + manager 契约可用，SDK 入站仍待补齐）。
+- DingTalk/Email 真实发送与入站运行时（当前为可追踪 fallback 发送入口）。
+- Subagent 完成结果注入路径仍为 outbound-direct，尚未完全收敛到上游的 system inbound announce 语义。
+
+### 3.3 差异文档与执行入口
 - 白名单差异文档：`migration/allowlist-differences.md`
 - 功能差异执行 Phase：`Nanobot_TS_Migration_Plan.md` -> `Phase 6：上游功能差异补齐`
 
@@ -52,6 +64,7 @@ npm run build
 - 配置：`tests/compat/config.spec.ts`、`tests/compat/config-loader.spec.ts`
 - Provider：`tests/compat/providers.spec.ts`
 - Agent/Tools：`tests/compat/agent-loop.spec.ts`、`tests/compat/tools.spec.ts`
+- Subagent：`tests/compat/subagent-manager.spec.ts`
 - Session/Cron：`tests/compat/session.spec.ts`、`tests/compat/cron.spec.ts`
 - Heartbeat：`tests/compat/heartbeat.spec.ts`
 - Onboard：`tests/compat/onboard.spec.ts`

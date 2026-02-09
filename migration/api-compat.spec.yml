@@ -76,6 +76,14 @@ gateway_ws:
     - "senderId"
     - "chatId"
     - "content"
+  inbound_optional_fields:
+    - "media[]"
+    - "media[].type"
+    - "media[].path"
+    - "media[].url"
+    - "media[].name"
+    - "media[].transcription"
+    - "media[].sizeBytes"
   outbound_required_fields:
     - "channel"
     - "chatId"
@@ -119,6 +127,15 @@ channels:
       must_support_attachment_and_voice_marker: true
     discord:
       must_support_attachment_and_voice_marker: true
+  runtime_transport:
+    telegram:
+      outbound_direct_required: true
+    discord:
+      outbound_direct_required: true
+    feishu:
+      outbound_direct_required: true
+    whatsapp:
+      outbound_bridge_required: true
 
 tooling:
   must_preserve_tool_name_and_args_contract: true

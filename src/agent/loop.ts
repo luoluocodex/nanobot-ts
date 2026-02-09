@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import { ensureDir } from '../utils/fs.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { OpenAICompatClient, ProviderRegistry } from '../providers/index.js';
@@ -8,11 +6,10 @@ import { SessionManager } from '../session/index.js';
 import { CronStoreRepository } from '../cron/store.js';
 import {
   createDefaultToolRegistry,
-  type SpawnTaskRequest,
-  type SpawnTaskResult,
   type ToolMessageRequest,
   type ToolRegistry,
 } from '../tools/index.js';
+import { SubagentManager } from './subagent.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 function parseSessionKey(sessionKey: string): { channel: string; chatId: string } {
@@ -39,7 +36,7 @@ export class AgentLoop {
   private readonly fetchImpl: typeof fetch;
   private readonly maxToolIterations: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
-  private readonly runningSubagents = new Map<string, Promise<void>>();
+  private readonly subagentManager: SubagentManager;
 
   /**
    * 初始化 AgentLoop。
@@ -60,6 +57,38 @@ export class AgentLoop {
         fetchImpl: this.fetchImpl,
       });
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
+    this.subagentManager =
+      options.subagentManager ??
+      new SubagentManager({
+        runTask: async ({ taskId, task }) => {
+          const result = await this.processDirect(task, `subagent:${taskId}`);
+          return result.content;
+        },
+        onComplete: async (completion) => {
+          if (!this.publishOutbound) {
+            return;
+          }
+          const statusText = completion.status === 'ok' ? 'completed' : 'failed';
+          const content = [
+            `[Subagent '${completion.label}' ${statusText}]`,
+            '',
+            `Task: ${completion.task}`,
+            '',
+            'Result:',
+            completion.result,
+          ].join('\n');
+          await this.publishOutbound({
+            channel: completion.originChannel,
+            chatId: completion.originChatId,
+            content,
+            metadata: {
+              source: 'tool.spawn',
+              taskId: completion.taskId,
+              status: completion.status,
+            },
+          });
+        },
+      });
   }
 
   /**
@@ -80,81 +109,14 @@ export class AgentLoop {
   /**
    * 创建后台子任务并返回启动句柄。
    */
-  private async spawnBackgroundTask(request: SpawnTaskRequest): Promise<SpawnTaskResult> {
-    const taskId = randomUUID().slice(0, 8);
-    const label = request.label?.trim() || request.task.trim().slice(0, 30) || taskId;
-
-    const runPromise = this.runSubagentTask(taskId, label, request)
-      .catch((error) => {
-        logError({
-          module: 'agent.loop',
-          action: 'spawn_background_unhandled',
-          sessionId: request.sessionKey,
-          chatId: request.originChatId,
-          errorType: error instanceof Error ? error.name : 'UnknownError',
-          detail: `taskId=${taskId}`,
-        });
-      })
-      .finally(() => {
-        this.runningSubagents.delete(taskId);
-      });
-    this.runningSubagents.set(taskId, runPromise);
-
-    logInfo({
-      module: 'agent.loop',
-      action: 'spawn_started',
-      sessionId: request.sessionKey,
-      chatId: request.originChatId,
-      detail: `taskId=${taskId} label=${label}`,
-    });
-
-    return {
-      taskId,
-      label,
-      status: 'started',
-    };
-  }
-
-  /**
-   * 执行后台子任务并将结果回传到原会话。
-   */
-  private async runSubagentTask(taskId: string, label: string, request: SpawnTaskRequest): Promise<void> {
-    let status: 'ok' | 'error' = 'ok';
-    let resultContent = '';
-    try {
-      const result = await this.processDirect(request.task, `subagent:${taskId}`);
-      resultContent = result.content;
-    } catch (error) {
-      status = 'error';
-      resultContent = `Subagent failed: ${error instanceof Error ? error.message : 'unknown error'}`;
-      logError({
-        module: 'agent.loop',
-        action: 'spawn_failed',
-        sessionId: request.sessionKey,
-        chatId: request.originChatId,
-        errorType: error instanceof Error ? error.name : 'UnknownError',
-        detail: `taskId=${taskId}`,
-      });
-    }
-
-    if (!this.publishOutbound) {
-      return;
-    }
-
-    const content =
-      status === 'ok'
-        ? `[Subagent '${label}' completed]\n${resultContent}`
-        : `[Subagent '${label}' failed]\n${resultContent}`;
-    await this.publishOutbound({
-      channel: request.originChannel,
-      chatId: request.originChatId,
-      content,
-      metadata: {
-        source: 'tool.spawn',
-        taskId,
-        status,
-      },
-    });
+  private async spawnBackgroundTask(request: {
+    task: string;
+    label?: string;
+    originChannel: string;
+    originChatId: string;
+    sessionKey: string;
+  }) {
+    return await this.subagentManager.spawn(request);
   }
 
   private buildSystemPrompt(): string {

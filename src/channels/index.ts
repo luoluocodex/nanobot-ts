@@ -1,12 +1,12 @@
 export { ChannelManager } from './manager.js';
 export { BaseChannelAdapter } from './base.js';
 export {
-  TelegramChannelAdapter,
-  DiscordChannelAdapter,
-  FeishuChannelAdapter,
-  WhatsAppChannelAdapter,
-  DingTalkChannelAdapter,
-  EmailChannelAdapter,
+  TelegramChannel,
+  DiscordChannel,
+  FeishuChannel,
+  WhatsAppChannel,
+  DingTalkChannel,
+  EmailChannel,
 } from './adapters.js';
 export type {
   ChannelName,

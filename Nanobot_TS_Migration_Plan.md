@@ -10,7 +10,7 @@
 
 ## 1. 项目目标（固定验收口径）
 
-目标不是“代码翻译”，而是构建可持续同步上游的 TypeScript 版本 NanoBot，并保持外部契约稳定。
+目标是以上游 `HKUDS/nanobot` 为准完成 TypeScript 对齐迁移：优先保证运行语义、外部契约、关键模块映射与命名可追溯一致。
 
 必须同时满足：
 
@@ -20,6 +20,13 @@
 4. Docker 使用体验与上游一致（入口、挂载路径、环境变量习惯一致）。
 5. 主运行环境为 Linux。
 6. 后续上游变更可在 CI 中被自动检测，并强制跟进。
+
+## 1.1 对齐策略（新增固定）
+
+1. 以上游行为语义为第一优先级，禁止以“仅可运行”为由保留长期壳实现。
+2. `channels/agent/providers/gateway/tools` 关键域必须建立 Python -> TS 一一映射关系；允许目录重组，但必须在 `migration/file-map.yml` 记录对应关系与原因。
+3. 关键模块命名优先保持上游同名（如 `telegram/discord/feishu/subagent`）；若不能同名，必须在映射文件登记替代命名。
+4. Phase 6 结束条件为“真实运行链路对齐”，不是“测试桩闭环”。
 
 ## 2. 上游事实基线（执行依据）
 
@@ -201,12 +208,13 @@ CI 固定流程：
 
 交付：
 
-1. 四通道从“统一适配层验证实现”升级为“真实 SDK/长连接运行实现”（Telegram / Discord / Feishu / WhatsApp）。
+1. 四通道从“统一适配层验证实现”升级为“真实运行实现”（Telegram / Discord / Feishu / WhatsApp），至少完成真实收发链路；Feishu 必须支持直连客户端模式。
 2. 补齐上游已有运行通道：`dingtalk`、`email`。
 3. 补齐与上游对齐的 `cron` CLI 命令组（`list/add/remove/enable/run`）。
-4. Agent 默认工具链补齐 `message`、`spawn` 与 subagent 路径，并保持现有安全约束。
+4. Agent 默认工具链补齐 `message`、`spawn` 与 `subagent manager` 路径，并保持现有安全约束。
 5. 实现与上游等价的 heartbeat runtime（周期唤醒与任务检查语义一致）。
-6. 补齐 Telegram/Discord 的附件与语音转写等媒体处理链路。
+6. 补齐 Telegram/Discord 的附件与语音转写等媒体处理链路；网关入站协议需支持媒体字段并贯通到通道管理器。
+7. `migration/file-map.yml` 对关键模块补齐文件级映射（含命名说明与差异说明）。
 
 验收：
 
@@ -259,7 +267,7 @@ CI 固定流程：
 
 ## 10. 本轮立即执行项（已确定）
 
-1. 创建 `migration/baseline.json`，ref 固定为 `cbca6297d61b71039a6b9a3b6e9090fb98b02b60`。
-2. 创建 `migration/file-map.yml`，登记六大 scope。
-3. 创建 `migration/api-compat.spec.yml`，写入强一致契约与错误契约。
-4. 本文件作为唯一迁移执行方案，后续迭代直接在此文件更新。
+1. 先完成“关键模块对齐改造”：`channels` 真实发送链路、`gateway` 媒体字段贯通、`agent/subagent` 语义收敛。
+2. 同步更新 `migration/file-map.yml` 与 `migration/api-compat.spec.yml`，反映 Phase 6 的真实状态与剩余差异。
+3. 完成 Linux Node 22 下 `typecheck/test/build/regression` 回归。
+4. 每完成一个可验收子阶段即提交一次清晰 commit，并在提交说明中标注上游对齐范围。

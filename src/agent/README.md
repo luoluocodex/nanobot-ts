@@ -7,10 +7,11 @@
 - 执行 `messages -> LLM -> tool_calls -> tools -> LLM` 迭代流程。
 - 结合会话存储持久化用户消息、工具执行结果与最终回复。
 - 按 `maxToolIterations` 控制工具调用循环上限。
-- 提供 `spawn` 后台子任务路径，并支持结果异步回传。
+- 提供 `spawn` 后台子任务路径，并通过 `SubagentManager` 管理生命周期与异步回传。
 
 ## 关键类与类型
 - `AgentLoop`
+- `SubagentManager`
 - 类型：`AgentLoopOptions`、`AgentLoopResult`、`AgentToolCallTrace`
 
 ## Keywords
