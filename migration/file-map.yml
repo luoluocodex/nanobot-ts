@@ -25,11 +25,12 @@
     - "nanobot/providers/**"
   ts_glob:
     - "src/providers/**"
-  status: pending
+  status: done
   parity:
     - "openrouter/qwen/vllm/local gateway resolve rules"
     - "openai-compatible path uses /v1/chat/completions"
     - "tool_calls and streaming normalization"
+    - "phase2 completed: ProviderRegistry + OpenAICompatClient + compat tests"
 
 - scope: agent
   py_glob:

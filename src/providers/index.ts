@@ -1,6 +1,14 @@
-/**
- * Provider 子系统占位模块。
- */
-export function providersModuleStatus(): string {
-  return 'phase0-placeholder';
-}
+export { OpenAICompatClient } from './openai-compat-client.js';
+export { ProviderRegistry, resolveProvider } from './registry.js';
+export type {
+  ProviderConfigEntry,
+  ProviderSpec,
+  ResolvedProvider,
+  OpenAICompatMessage,
+  OpenAICompatTool,
+  OpenAICompatToolCall,
+  OpenAICompatChatRequest,
+  OpenAICompatChatResult,
+  OpenAICompatStreamChunk,
+  NormalizedToolCall,
+} from './types.js';

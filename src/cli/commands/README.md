@@ -8,7 +8,7 @@
 - `agent`：Agent 命令占位。
 - `gateway`：网关命令占位。
 - `channels`：通道命令占位。
-- `status`：输出当前配置与工作区状态。
+- `status`：输出当前配置、workspace 与 provider 解析结果。
 
 ## 关键函数
 - `registerOnboardCommand()`
@@ -18,4 +18,4 @@
 - `registerStatusCommand()`
 
 ## Keywords
-command handlers, onboard, gateway, channels, status, commander actions
+command handlers, onboard, gateway, channels, status, provider resolve, commander actions
