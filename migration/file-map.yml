@@ -1,150 +1,585 @@
-- scope: cli
-  py_glob:
-    - "nanobot/cli/**"
-  ts_glob:
-    - "src/cli/**"
-  status: done
-  parity:
-    - "command set includes onboard/agent/gateway/channels/cron"
-    - "status command added for phase0 docker entrypoint compatibility"
-    - "phase6 completed: cron command group list/add/remove/enable/run"
+version: 2
+baseline_ref: cbca6297d61b71039a6b9a3b6e9090fb98b02b60
+updated_at: 2026-02-09
+policy:
+  objective: "upstream file-level 1:1 mapping first, then semantic parity"
+  allowed_diff_types:
+    - one_to_one
+    - rename
+    - split
+    - merge
+    - runtime_wrapper
+    - python_package_marker
+    - ts_extension
+  missing_requirements:
+    - "each missing item must include severity and target_date"
+    - "unregistered non-1:1 mapping is blocking"
 
-- scope: config
-  py_glob:
-    - "nanobot/config/**"
-  ts_glob:
-    - "src/config/**"
-  status: done
-  parity:
-    - "~/.nanobot/config.json schema keys and defaults"
-    - "env and cli override precedence"
-    - "legacy migration: tools.exec.restrictToWorkspace -> tools.restrictToWorkspace"
-    - "phase1 completed: default config + load/save + migration + fallback behavior"
+scopes:
+  - scope: package_entry
+    upstream_root: "nanobot/"
+    ts_root: "src/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/__main__.py"
+        ts:
+          - "src/cli/index.ts"
+        state: done
+        diff_type: rename
+        note: "Python package entry maps to TypeScript CLI entry"
+      - upstream: "nanobot/__init__.py"
+        ts:
+          - "src/index.ts"
+        state: done
+        diff_type: python_package_marker
+        note: "TypeScript package-level export entry"
 
-- scope: providers
-  py_glob:
-    - "nanobot/providers/**"
-  ts_glob:
-    - "src/providers/**"
-  status: done
-  parity:
-    - "openrouter/qwen/vllm/local gateway resolve rules"
-    - "openai-compatible path uses /v1/chat/completions"
-    - "tool_calls and streaming normalization"
-    - "phase2 completed: ProviderRegistry + OpenAICompatClient + compat tests"
+  - scope: cli
+    upstream_root: "nanobot/cli/"
+    ts_root: "src/cli/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/cli/commands.py"
+        ts:
+          - "src/cli/commands/onboard.ts"
+          - "src/cli/commands/agent.ts"
+          - "src/cli/commands/gateway.ts"
+          - "src/cli/commands/channels.ts"
+          - "src/cli/commands/cron.ts"
+          - "src/cli/commands/status.ts"
+        state: done
+        diff_type: split
+        note: "Single Python command module split into TS command files"
+      - upstream: "nanobot/cli/__init__.py"
+        ts:
+          - "src/cli/index.ts"
+        state: done
+        diff_type: python_package_marker
+        note: "Package init maps to TS module export/entry"
 
-- scope: agent
-  py_glob:
-    - "nanobot/agent/**"
-  ts_glob:
-    - "src/agent/**"
-    - "src/bus/**"
-  status: done
-  parity:
-    - "agent loop orchestration and tool execution flow"
-    - "session isolation by sessionId/chatId"
-    - "session store format aligned to ~/.nanobot/sessions/*.jsonl (phase1)"
-    - "phase3 completed: messages -> llm -> tool_calls -> tools -> llm loop"
-    - "phase6 completed: SubagentManager lifecycle + system-announce semantic summarization path"
-  file_map:
-    - py: "nanobot/agent/loop.py"
-      ts: "src/agent/loop.ts"
-      state: done
-      note: "tool loop aligned; implementation follows TypeScript architecture constraints"
-    - py: "nanobot/agent/subagent.py"
-      ts: "src/agent/subagent.ts"
-      state: done
-      note: "managerized spawn lifecycle aligned; completion uses system-announce semantic processing before outbound"
+  - scope: config
+    upstream_root: "nanobot/config/"
+    ts_root: "src/config/"
+    status: done
+    file_map:
+      - upstream: "nanobot/config/schema.py"
+        ts:
+          - "src/config/schema.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/config/loader.py"
+        ts:
+          - "src/config/loader.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/config/__init__.py"
+        ts:
+          - "src/config/index.ts"
+        state: done
+        diff_type: python_package_marker
 
-- scope: tools
-  py_glob:
-    - "nanobot/tools/**"
-  ts_glob:
-    - "src/tools/**"
-  status: done
-  parity:
-    - "filesystem/web/cron/shell/message/spawn tool names and payload contract"
-    - "filesystem root guard and shell limits"
-    - "cron store format aligned to ~/.nanobot/cron/jobs.json (phase1)"
-    - "phase3 completed: default tool registry + safety constraints + compat tests"
-    - "phase6 completed: message tool outbound callback + spawn tool background task callback"
+  - scope: providers
+    upstream_root: "nanobot/providers/"
+    ts_root: "src/providers/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/providers/registry.py"
+        ts:
+          - "src/providers/registry.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/providers/base.py"
+        ts:
+          - "src/providers/types.ts"
+        state: done
+        diff_type: split
+        note: "Provider response/tool-call structures mapped into TypeScript types"
+      - upstream: "nanobot/providers/litellm_provider.py"
+        ts:
+          - "src/providers/openai-compat-client.ts"
+        state: partial
+        diff_type: runtime_wrapper
+        note: "TS keeps OpenAI-compatible route; no LiteLLM runtime dependency"
+      - upstream: "nanobot/providers/transcription.py"
+        ts:
+          - "src/channels/transcription.ts"
+        state: partial
+        diff_type: merge
+        note: "Transcription capability implemented at channel media pipeline layer"
+      - upstream: "nanobot/providers/__init__.py"
+        ts:
+          - "src/providers/index.ts"
+        state: done
+        diff_type: python_package_marker
 
-- scope: channels
-  py_glob:
-    - "nanobot/channels/**"
-  ts_glob:
-    - "src/channels/**"
-  status: done
-  parity:
-    - "telegram/discord/feishu/whatsapp/dingtalk/email inbound and outbound contract"
-    - "phase4 completed: ChannelManager + bus integration + allowFrom/session isolation"
-    - "phase6 completed: telegram/discord/feishu/whatsapp outbound runtime transport implemented with fallback recording"
-    - "phase6 completed: telegram long-polling inbound + media download/transcription"
-    - "phase6 completed: discord gateway inbound + attachment download/transcription"
-    - "phase6 completed: feishu websocket long-connection inbound"
-    - "phase6 completed: dingtalk stream mode inbound + openapi outbound"
-    - "phase6 completed: email imap inbound + smtp outbound"
-    - "phase6 completed: telegram/discord media normalization chain (attachment/voice transcription marker)"
-  file_map:
-    - py: "nanobot/channels/manager.py"
-      ts: "src/channels/manager.ts"
-      state: done
-      note: "manager lifecycle aligned; channel runtimes managed as long-running tasks with bus ingress"
-    - py: "nanobot/channels/telegram.py"
-      ts: "src/channels/telegram.ts"
-      state: done
-      note: "real outbound transport + long-polling inbound + media download/transcription implemented"
-    - py: "nanobot/channels/discord.py"
-      ts: "src/channels/discord.ts"
-      state: done
-      note: "real outbound transport + gateway websocket inbound loop implemented"
-    - py: "nanobot/channels/feishu.py"
-      ts: "src/channels/feishu.ts"
-      state: done
-      note: "direct OpenAPI outbound + websocket long connection inbound implemented"
-    - py: "nanobot/channels/whatsapp.py"
-      ts: "src/channels/whatsapp.ts"
-      state: done
-      note: "bridge websocket outbound + inbound event consume implemented"
-    - py: "nanobot/channels/dingtalk.py"
-      ts: "src/channels/dingtalk.ts"
-      state: done
-      note: "stream mode inbound and openapi outbound implemented"
-    - py: "nanobot/channels/email.py"
-      ts: "src/channels/email.ts"
-      state: done
-      note: "imap inbound polling and smtp outbound implemented"
+  - scope: bus
+    upstream_root: "nanobot/bus/"
+    ts_root: "src/bus/"
+    status: done
+    file_map:
+      - upstream: "nanobot/bus/events.py"
+        ts:
+          - "src/bus/types.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/bus/queue.py"
+        ts:
+          - "src/bus/message-bus.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/bus/__init__.py"
+        ts:
+          - "src/bus/index.ts"
+        state: done
+        diff_type: python_package_marker
 
-- scope: gateway
-  py_glob:
-    - "bridge/**"
-  ts_glob:
-    - "src/gateway/**"
-  status: done
-  parity:
-    - "websocket event schema: inbound_message/outbound_message/heartbeat/error"
-    - "phase4 completed: GatewayServer websocket bridge + bus outbound broadcast + heartbeat/error contract"
-    - "phase6 completed: gateway runtime wires cron service and heartbeat service"
-    - "phase6 completed: inbound_message supports optional media field and passes through bus"
-  file_map:
-    - py: "bridge/server.py"
-      ts: "src/gateway/server.ts"
-      state: partial
-      note: "event bridge aligned; transport-specific media gateway behaviors still differ"
+  - scope: agent
+    upstream_root: "nanobot/agent/"
+    ts_root: "src/agent/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/agent/loop.py"
+        ts:
+          - "src/agent/loop.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/subagent.py"
+        ts:
+          - "src/agent/subagent.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/context.py"
+        ts:
+          - "src/agent/context.ts"
+        state: missing
+        severity: blocking
+        target_date: 2026-02-16
+        diff_type: one_to_one
+        note: "Context builder is still inlined into loop and onboard/template flow"
+      - upstream: "nanobot/agent/memory.py"
+        ts:
+          - "src/agent/memory.ts"
+        state: missing
+        severity: blocking
+        target_date: 2026-02-16
+        diff_type: one_to_one
+        note: "MemoryStore class has not been extracted into standalone agent module"
+      - upstream: "nanobot/agent/skills.py"
+        ts:
+          - "src/agent/skills.ts"
+        state: missing
+        severity: blocking
+        target_date: 2026-02-18
+        diff_type: one_to_one
+        note: "Builtin/workspace skill loader not implemented as dedicated module"
+      - upstream: "nanobot/agent/__init__.py"
+        ts:
+          - "src/agent/index.ts"
+        state: done
+        diff_type: python_package_marker
 
-- scope: release
-  py_glob:
-    - "docker/**"
-  ts_glob:
-    - "Dockerfile"
-    - "docker/**"
-    - ".github/workflows/**"
-    - "migration/scripts/check-upstream-drift.sh"
-    - "scripts/regression/**"
-    - "migration/allowlist-differences.md"
-  status: done
-  parity:
-    - "phase5 completed: linux/docker regression scripts"
-    - "docker healthcheck and restart policy (unless-stopped)"
-    - "allowlist differences documented and linked to api-compat spec"
-    - "upstream drift CI with blocking/warning levels"
+  - scope: tools
+    upstream_root: "nanobot/agent/tools/"
+    ts_root: "src/tools/"
+    status: done
+    file_map:
+      - upstream: "nanobot/agent/tools/registry.py"
+        ts:
+          - "src/tools/core/registry.ts"
+          - "src/tools/factory.ts"
+        state: done
+        diff_type: split
+      - upstream: "nanobot/agent/tools/base.py"
+        ts:
+          - "src/tools/core/types.ts"
+          - "src/tools/core/errors.ts"
+        state: done
+        diff_type: split
+      - upstream: "nanobot/agent/tools/filesystem.py"
+        ts:
+          - "src/tools/impl/filesystem.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/web.py"
+        ts:
+          - "src/tools/impl/web.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/cron.py"
+        ts:
+          - "src/tools/impl/cron.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/shell.py"
+        ts:
+          - "src/tools/impl/shell.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/message.py"
+        ts:
+          - "src/tools/impl/message.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/spawn.py"
+        ts:
+          - "src/tools/impl/spawn.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/agent/tools/__init__.py"
+        ts:
+          - "src/tools/index.ts"
+        state: done
+        diff_type: python_package_marker
+
+  - scope: channels
+    upstream_root: "nanobot/channels/"
+    ts_root: "src/channels/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/channels/manager.py"
+        ts:
+          - "src/channels/manager.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/base.py"
+        ts:
+          - "src/channels/base.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/telegram.py"
+        ts:
+          - "src/channels/telegram.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/discord.py"
+        ts:
+          - "src/channels/discord.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/feishu.py"
+        ts:
+          - "src/channels/feishu.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/whatsapp.py"
+        ts:
+          - "src/channels/whatsapp.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/dingtalk.py"
+        ts:
+          - "src/channels/dingtalk.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/email.py"
+        ts:
+          - "src/channels/email.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/channels/__init__.py"
+        ts:
+          - "src/channels/index.ts"
+        state: done
+        diff_type: python_package_marker
+    ts_only:
+      - ts: "src/channels/adapters.ts"
+        diff_type: ts_extension
+        note: "Channel adapter composition helpers"
+      - ts: "src/channels/media.ts"
+        diff_type: ts_extension
+        note: "Unified media normalization/download helpers"
+      - ts: "src/channels/http-client.ts"
+        diff_type: ts_extension
+        note: "HTTP wrapper for channel runtime"
+      - ts: "src/channels/transcription.ts"
+        diff_type: ts_extension
+        note: "Groq transcription runtime utility"
+      - ts: "src/channels/types.ts"
+        diff_type: ts_extension
+        note: "Channel runtime shared types"
+
+  - scope: session
+    upstream_root: "nanobot/session/"
+    ts_root: "src/session/"
+    status: done
+    file_map:
+      - upstream: "nanobot/session/manager.py"
+        ts:
+          - "src/session/manager.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/session/__init__.py"
+        ts:
+          - "src/session/index.ts"
+        state: done
+        diff_type: python_package_marker
+
+  - scope: cron
+    upstream_root: "nanobot/cron/"
+    ts_root: "src/cron/"
+    status: done
+    file_map:
+      - upstream: "nanobot/cron/service.py"
+        ts:
+          - "src/cron/service.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/cron/types.py"
+        ts:
+          - "src/cron/types.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/cron/__init__.py"
+        ts:
+          - "src/cron/index.ts"
+        state: done
+        diff_type: python_package_marker
+
+  - scope: heartbeat
+    upstream_root: "nanobot/heartbeat/"
+    ts_root: "src/heartbeat/"
+    status: done
+    file_map:
+      - upstream: "nanobot/heartbeat/service.py"
+        ts:
+          - "src/heartbeat/service.ts"
+        state: done
+        diff_type: rename
+      - upstream: "nanobot/heartbeat/__init__.py"
+        ts:
+          - "src/heartbeat/index.ts"
+        state: done
+        diff_type: python_package_marker
+
+  - scope: utils
+    upstream_root: "nanobot/utils/"
+    ts_root: "src/utils/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/utils/helpers.py"
+        ts:
+          - "src/utils/fs.ts"
+          - "src/utils/paths.ts"
+          - "src/agent/loop.ts"
+        state: partial
+        diff_type: split
+        note: "Most helpers migrated; parse_session_key still local in loop.ts"
+      - upstream: "nanobot/utils/__init__.py"
+        ts:
+          - "src/utils/index.ts"
+        state: done
+        diff_type: python_package_marker
+
+  - scope: skills
+    upstream_root: "nanobot/skills/"
+    ts_root: "src/skills/"
+    status: in_progress
+    file_map:
+      - upstream: "nanobot/skills/README.md"
+        ts:
+          - "src/skills/README.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-18
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/cron/SKILL.md"
+        ts:
+          - "src/skills/cron/SKILL.md"
+        state: missing
+        severity: blocking
+        target_date: 2026-02-18
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/github/SKILL.md"
+        ts:
+          - "src/skills/github/SKILL.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/skill-creator/SKILL.md"
+        ts:
+          - "src/skills/skill-creator/SKILL.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/summarize/SKILL.md"
+        ts:
+          - "src/skills/summarize/SKILL.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/weather/SKILL.md"
+        ts:
+          - "src/skills/weather/SKILL.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/tmux/SKILL.md"
+        ts:
+          - "src/skills/tmux/SKILL.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/tmux/scripts/find-sessions.sh"
+        ts:
+          - "src/skills/tmux/scripts/find-sessions.sh"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/tmux/scripts/wait-for-text.sh"
+        ts:
+          - "src/skills/tmux/scripts/wait-for-text.sh"
+        state: missing
+        severity: warning
+        target_date: 2026-02-20
+        diff_type: one_to_one
+
+  - scope: bridge
+    upstream_root: "bridge/"
+    ts_root: "src/gateway + src/channels/"
+    status: in_progress
+    file_map:
+      - upstream: "bridge/src/server.ts"
+        ts:
+          - "src/channels/whatsapp.ts"
+          - "src/gateway/server.ts"
+        state: partial
+        diff_type: merge
+        note: "Bridge server responsibilities are split between gateway and whatsapp channel adapter"
+      - upstream: "bridge/src/whatsapp.ts"
+        ts:
+          - "src/channels/whatsapp.ts"
+        state: partial
+        diff_type: runtime_wrapper
+        note: "Same purpose but transport lifecycle differs"
+      - upstream: "bridge/src/index.ts"
+        ts:
+          - "src/cli/commands/channels.ts"
+        state: partial
+        diff_type: rename
+      - upstream: "bridge/src/types.d.ts"
+        ts:
+          - "src/channels/types.ts"
+        state: partial
+        diff_type: split
+      - upstream: "bridge/package.json"
+        ts:
+          - "package.json"
+        state: partial
+        diff_type: merge
+      - upstream: "bridge/tsconfig.json"
+        ts:
+          - "tsconfig.json"
+        state: partial
+        diff_type: merge
+
+  - scope: workspace_templates
+    upstream_root: "workspace/"
+    ts_root: "migration/fixtures/upstream-workspace + src/onboard/"
+    status: done
+    file_map:
+      - upstream: "workspace/AGENTS.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/AGENTS.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+      - upstream: "workspace/HEARTBEAT.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/HEARTBEAT.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+      - upstream: "workspace/SOUL.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/SOUL.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+      - upstream: "workspace/TOOLS.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/TOOLS.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+      - upstream: "workspace/USER.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/USER.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+      - upstream: "workspace/memory/MEMORY.md"
+        ts:
+          - "migration/fixtures/upstream-workspace/memory/MEMORY.md"
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: split
+
+  - scope: release_and_ci
+    upstream_root: "repo-root"
+    ts_root: "repo-root"
+    status: in_progress
+    file_map:
+      - upstream: "Dockerfile"
+        ts:
+          - "Dockerfile"
+        state: done
+        diff_type: one_to_one
+      - upstream: ".dockerignore"
+        ts:
+          - ".dockerignore"
+        state: done
+        diff_type: one_to_one
+      - upstream: "tests/test_docker.sh"
+        ts:
+          - "scripts/regression/docker-regression.sh"
+        state: partial
+        diff_type: rename
+      - upstream: "tests/test_email_channel.py"
+        ts:
+          - "tests/compat/channels.spec.ts"
+        state: partial
+        diff_type: merge
+      - upstream: "tests/test_tool_validation.py"
+        ts:
+          - "tests/compat/tools.spec.ts"
+        state: partial
+        diff_type: merge
+      - upstream: "core_agent_lines.sh"
+        ts:
+          - "scripts/core_agent_lines.sh"
+        state: missing
+        severity: warning
+        target_date: 2026-02-22
+        diff_type: one_to_one
+      - upstream: "COMMUNICATION.md"
+        ts:
+          - "COMMUNICATION.md"
+        state: missing
+        severity: warning
+        target_date: 2026-02-22
+        diff_type: one_to_one
+    ts_only:
+      - ts: ".github/workflows/upstream-drift.yml"
+        diff_type: ts_extension
+        note: "Added drift gate for ongoing upstream sync"
+      - ts: ".github/workflows/ci.yml"
+        diff_type: ts_extension
+        note: "TypeScript CI pipeline"
+      - ts: "docker/compose.runtime.yml"
+        diff_type: ts_extension
+        note: "Runtime compose for deployment"
+      - ts: "docker/healthcheck.sh"
+        diff_type: ts_extension
+        note: "Container healthcheck script"
+      - ts: "migration/scripts/check-upstream-drift.sh"
+        diff_type: ts_extension
+        note: "Automated baseline-vs-upstream drift check"
+      - ts: "migration/scripts/export-fixtures-for-ts.sh"
+        diff_type: ts_extension
+        note: "Fixture export script for compatibility tests"

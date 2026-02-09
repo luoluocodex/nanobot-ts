@@ -5,6 +5,7 @@
 
 ## 核心功能
 - 提供 `nanobot` 命令入口与子命令装配。
+- 提供顶层 `index.ts` 统一导出入口（对齐上游 `nanobot/__init__.py` 语义）。
 - 维护配置加载、迁移、环境变量覆盖与持久化。
 - 提供上游兼容的数据层（`sessions/*.jsonl`、`cron/jobs.json`）。
 - 提供 OpenAI-compatible Provider 解析能力。

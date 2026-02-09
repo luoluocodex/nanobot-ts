@@ -8,8 +8,10 @@
 - 加载 `~/.nanobot/config.json` 并处理历史字段迁移。
 - 支持 `NANOBOT__...` 环境变量覆盖。
 - 统一保存为 UTF-8 + 2 空格缩进 JSON。
+- 通过 `index.ts` 提供模块级统一导出（对齐上游 `__init__.py` 语义）。
 
 ## 关键函数
+- `index.ts`（统一导出入口）
 - `createDefaultConfig()`
 - `parseConfig()`
 - `loadConfig()`
