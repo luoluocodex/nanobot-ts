@@ -1,0 +1,16 @@
+# src/tools/core
+
+## 目录职责
+`core` 目录定义工具系统的基础协议与运行时结构。
+
+## 核心功能
+- 定义 `AgentTool`、`ToolDefinition`、`ToolExecutionContext`、`ToolExecutionResult`。
+- 定义标准工具错误结构。
+- 实现 `ToolRegistry` 统一注册与执行分发。
+
+## 关键类与函数
+- `ToolRegistry`
+- `createToolError()`
+
+## Keywords
+tool interfaces, tool context, tool result, tool error, registry

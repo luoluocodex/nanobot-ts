@@ -1,6 +1,2 @@
-/**
- * Agent 子系统占位模块。
- */
-export function agentModuleStatus(): string {
-  return 'phase0-placeholder';
-}
+export { AgentLoop } from './loop.js';
+export type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';

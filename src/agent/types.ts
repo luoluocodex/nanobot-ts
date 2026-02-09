@@ -1,0 +1,39 @@
+import type { NanobotConfig } from '../config/schema.js';
+import type { ResolvedProvider } from '../providers/types.js';
+import type { ToolExecutionResult } from '../tools/index.js';
+
+/**
+ * AgentLoop 初始化参数。
+ */
+export interface AgentLoopOptions {
+  config: NanobotConfig;
+  workspacePath: string;
+  sessionManager?: import('../session/index.js').SessionManager;
+  cronStore?: import('../cron/store.js').CronStoreRepository;
+  toolRegistry?: import('../tools/index.js').ToolRegistry;
+  providerRegistry?: import('../providers/index.js').ProviderRegistry;
+  fetchImpl?: typeof fetch;
+  maxToolIterations?: number;
+}
+
+/**
+ * 单次 tool 调用执行记录。
+ */
+export interface AgentToolCallTrace {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+  result: ToolExecutionResult;
+}
+
+/**
+ * Agent 单轮执行结果。
+ */
+export interface AgentLoopResult {
+  content: string;
+  sessionKey: string;
+  iterations: number;
+  provider: ResolvedProvider | null;
+  toolCalls: AgentToolCallTrace[];
+  finishReason: string;
+}

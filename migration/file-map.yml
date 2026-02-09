@@ -38,22 +38,24 @@
   ts_glob:
     - "src/agent/**"
     - "src/bus/**"
-  status: pending
+  status: done
   parity:
     - "agent loop orchestration and tool execution flow"
     - "session isolation by sessionId/chatId"
     - "session store format aligned to ~/.nanobot/sessions/*.jsonl (phase1)"
+    - "phase3 completed: messages -> llm -> tool_calls -> tools -> llm loop"
 
 - scope: tools
   py_glob:
     - "nanobot/tools/**"
   ts_glob:
     - "src/tools/**"
-  status: pending
+  status: done
   parity:
     - "filesystem/web/cron/shell tool names and payload contract"
     - "filesystem root guard and shell limits"
     - "cron store format aligned to ~/.nanobot/cron/jobs.json (phase1)"
+    - "phase3 completed: default tool registry + safety constraints + compat tests"
 
 - scope: channels
   py_glob:

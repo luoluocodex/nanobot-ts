@@ -1,14 +1,17 @@
 # src/tools
 
 ## 目录职责
-`tools` 目录用于实现 filesystem/web/cron/shell 工具。当前阶段为占位实现。
+`tools` 目录实现工具执行体系，包括工具接口、注册分发和具体工具实现。
 
 ## 核心功能
-- 预留工具注册与执行实现位置。
-- 后续落实工具安全边界（workspace 限制、超时、输出限制）。
+- 统一定义工具协议（definition/execute/result/error）。
+- 提供 `ToolRegistry` 执行分发。
+- 提供默认工具集：`filesystem`、`web`、`cron`、`shell`。
 
-## 关键函数
-- `toolsModuleStatus()`：返回当前模块阶段状态。
+## 关键模块
+- `core/`：工具接口、错误结构、注册器。
+- `impl/`：具体工具实现。
+- `factory.ts`：默认工具注册工厂。
 
 ## Keywords
-tools, filesystem, web, shell, cron tool, placeholder
+tool registry, filesystem tool, web tool, cron tool, shell tool, safety

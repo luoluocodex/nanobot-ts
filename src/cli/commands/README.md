@@ -5,7 +5,7 @@
 
 ## 核心功能
 - `onboard`：初始化配置与 workspace。
-- `agent`：Agent 命令占位。
+- `agent`：运行 AgentLoop（单次与交互）。
 - `gateway`：网关命令占位。
 - `channels`：通道命令占位。
 - `status`：输出当前配置、workspace 与 provider 解析结果。
@@ -18,4 +18,4 @@
 - `registerStatusCommand()`
 
 ## Keywords
-command handlers, onboard, gateway, channels, status, provider resolve, commander actions
+command handlers, agent loop, onboard, gateway, channels, status, provider resolve

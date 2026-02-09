@@ -85,6 +85,13 @@ tooling:
     - "web"
     - "cron"
     - "shell"
+  safety_constraints:
+    filesystem:
+      must_restrict_to_workspace: true
+    shell:
+      must_apply_command_allowlist: true
+      must_apply_timeout: true
+      must_limit_output_size: true
 
 error_contract:
   required_fields:

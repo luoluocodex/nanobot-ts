@@ -1,14 +1,16 @@
 # src/agent
 
 ## 目录职责
-`agent` 目录用于承载 Agent Loop 与编排逻辑。当前阶段为占位实现。
+`agent` 目录实现 Agent 主循环与消息编排逻辑，是 LLM 与工具执行之间的核心闭环。
 
 ## 核心功能
-- 预留 Agent 主流程入口。
-- 为后续 Phase 2/3 接入 provider 与 tools 执行链做扩展点。
+- 执行 `messages -> LLM -> tool_calls -> tools -> LLM` 迭代流程。
+- 结合会话存储持久化用户消息、工具执行结果与最终回复。
+- 按 `maxToolIterations` 控制工具调用循环上限。
 
-## 关键函数
-- `agentModuleStatus()`：返回当前模块阶段状态。
+## 关键类与类型
+- `AgentLoop`
+- 类型：`AgentLoopOptions`、`AgentLoopResult`、`AgentToolCallTrace`
 
 ## Keywords
-agent loop, orchestration, tool calls, placeholder, phase3
+agent loop, tool calling, orchestration, session persistence, max tool iterations
