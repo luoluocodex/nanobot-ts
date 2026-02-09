@@ -12,6 +12,10 @@ import {
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
+/**
+ * 解析会话键。
+ * 约定格式：`channel:chatId`，例如 `telegram:123456`。
+ */
 function parseSessionKey(sessionKey: string): { channel: string; chatId: string } {
   const parts = sessionKey.split(':', 2);
   if (parts.length < 2) {
@@ -25,6 +29,10 @@ function parseSessionKey(sessionKey: string): { channel: string; chatId: string 
 
 /**
  * Agent 主循环：消息输入 -> LLM -> tools -> LLM，直到输出最终回复。
+ *
+ * 教学提示：
+ * 1. 该类是“编排层”，不负责具体通道 SDK，也不负责具体工具实现。
+ * 2. 核心职责是把会话、模型、工具调用三者连接成可重入循环。
  */
 export class AgentLoop {
   private readonly config: AgentLoopOptions['config'];
@@ -40,6 +48,10 @@ export class AgentLoop {
 
   /**
    * 初始化 AgentLoop。
+   *
+   * 依赖注入策略：
+   * 1. 默认创建生产实现（session/provider/tool registry）。
+   * 2. 允许测试场景注入 mock，实现可测试性与可替换性。
    */
   constructor(options: AgentLoopOptions) {
     this.config = options.config;
@@ -60,6 +72,7 @@ export class AgentLoop {
     this.subagentManager =
       options.subagentManager ??
       new SubagentManager({
+        // 子代理在后台执行，完成后统一回流到 handleSubagentCompletion。
         runTask: async ({ taskId, task }) => {
           const result = await this.processDirect(task, `subagent:${taskId}`);
           return result.content;
@@ -72,6 +85,9 @@ export class AgentLoop {
 
   /**
    * 处理子代理完成事件：按上游语义构造 system announce，再由主代理总结并回传。
+   *
+   * 为什么需要“二次总结”：
+   * 上游语义要求子代理结果先进入主代理上下文，再由主代理面向用户输出自然语言回复。
    */
   private async handleSubagentCompletion(completion: SubagentCompletion): Promise<void> {
     if (!this.publishOutbound) {
@@ -96,6 +112,7 @@ export class AgentLoop {
 
   /**
    * 构造与上游等价的子代理完成 announce 内容。
+   * 该文本不会直接发给用户，而是作为主代理下一轮输入。
    */
   private buildSubagentAnnounceContent(completion: SubagentCompletion): string {
     const statusText = completion.status === 'ok' ? 'completed successfully' : 'failed';
@@ -114,6 +131,11 @@ export class AgentLoop {
 
   /**
    * 以“system inbound announce”语义处理子代理结果。
+   *
+   * 流程：
+   * 1. 将 announce 作为 user 消息注入会话。
+   * 2. 调用模型生成可读总结。
+   * 3. 模型不可用时回退到子代理原始结果。
    */
   private async processSystemAnnounce(
     sessionKey: string,
@@ -130,6 +152,7 @@ export class AgentLoop {
 
     const resolvedProvider = this.providerRegistry.resolve(this.config.agents.defaults.model);
     if (!resolvedProvider) {
+      // 无 provider 时回退，保证子代理结果不会丢失。
       const fallback = completion.status === 'ok' ? completion.result : `Subagent failed: ${completion.result}`;
       session.addMessage('assistant', fallback, {
         finishReason: 'provider_unavailable',
@@ -155,6 +178,7 @@ export class AgentLoop {
       await this.sessionManager.save(session);
       return content;
     } catch (error) {
+      // 模型调用异常时仍返回可读 fallback，避免用户侧“无响应”。
       const fallback = completion.status === 'ok' ? completion.result : `Subagent failed: ${completion.result}`;
       logWarn({
         module: 'agent.loop',
@@ -174,6 +198,7 @@ export class AgentLoop {
 
   /**
    * 发布 message 工具的出站消息。
+   * message 工具由 agent 主循环统一透传到通道层。
    */
   private async publishToolMessage(request: ToolMessageRequest): Promise<void> {
     if (!this.publishOutbound) {
@@ -189,6 +214,7 @@ export class AgentLoop {
 
   /**
    * 创建后台子任务并返回启动句柄。
+   * spawn 工具通过该入口接入 SubagentManager。
    */
   private async spawnBackgroundTask(request: {
     task: string;
@@ -200,6 +226,10 @@ export class AgentLoop {
     return await this.subagentManager.spawn(request);
   }
 
+  /**
+   * 构造系统提示词。
+   * 该提示词定义 agent 的行为边界与输出风格。
+   */
   private buildSystemPrompt(): string {
     return [
       'You are nanobot-ts agent.',
@@ -209,7 +239,14 @@ export class AgentLoop {
     ].join('\n');
   }
 
+  /**
+   * 将会话历史转换为 OpenAI-compatible 消息数组。
+   *
+   * @param history 会话历史（role + content）
+   * @returns 包含系统提示词的完整上下文
+   */
   private buildConversationMessages(history: Array<{ role: string; content: string }>): OpenAICompatMessage[] {
+    // 每轮都从系统提示词开始，确保模型具备稳定行为边界。
     const messages: OpenAICompatMessage[] = [{ role: 'system', content: this.buildSystemPrompt() }];
     for (const item of history) {
       if (item.role === 'system' || item.role === 'user' || item.role === 'assistant' || item.role === 'tool') {
@@ -219,6 +256,10 @@ export class AgentLoop {
     return messages;
   }
 
+  /**
+   * 创建 OpenAI-compatible 客户端实例。
+   * 每轮请求按当前解析出的 provider 动态构造。
+   */
   private createClient(baseURL: string, headers: Record<string, string>): OpenAICompatClient {
     return new OpenAICompatClient({
       baseURL,
@@ -229,6 +270,11 @@ export class AgentLoop {
 
   /**
    * 处理单条文本输入并返回最终结果。
+   *
+   * 主循环规则：
+   * 1. 先把用户输入写入会话。
+   * 2. 请求模型；若返回工具调用，则执行工具并把结果喂回模型。
+   * 3. 模型给出最终答案或到达最大迭代次数时结束。
    */
   async processDirect(input: string, sessionKey = 'cli:default'): Promise<AgentLoopResult> {
     await ensureDir(this.workspacePath);
@@ -248,6 +294,7 @@ export class AgentLoop {
     while (iterations < this.maxToolIterations) {
       const resolvedProvider = this.providerRegistry.resolve(this.config.agents.defaults.model);
       if (!resolvedProvider) {
+        // 早失败：避免进入无意义循环，直接返回明确配置错误。
         finishReason = 'provider_unavailable';
         finalContent = 'No provider resolved. Please configure providers in ~/.nanobot/config.json.';
         session.addMessage('assistant', finalContent, { finishReason });
@@ -282,6 +329,7 @@ export class AgentLoop {
           temperature: this.config.agents.defaults.temperature,
         });
       } catch (error) {
+        // Provider 请求失败时，错误写入会话，方便后续回溯。
         finishReason = 'provider_error';
         finalContent = `Provider request failed: ${error instanceof Error ? error.message : 'unknown error'}`;
         logError({
@@ -305,6 +353,7 @@ export class AgentLoop {
       }
 
       if (response.toolCalls.length === 0) {
+        // 没有工具调用，说明模型已给出最终答案，循环结束。
         finalContent = response.content;
         finishReason = response.finishReason ?? 'stop';
         session.addMessage('assistant', finalContent, {
@@ -336,6 +385,7 @@ export class AgentLoop {
       });
 
       for (const toolCall of response.toolCalls) {
+        // 工具执行统一经过 registry，便于实现权限控制与测试替身。
         const toolResult = await this.toolRegistry.execute(
           toolCall.name,
           toolCall.arguments,
@@ -381,6 +431,7 @@ export class AgentLoop {
         }
 
         const toolContent = JSON.stringify(toolResult);
+        // 工具结果同时写入 session 与当前对话上下文，保持一致性。
         session.addMessage('tool', toolContent, {
           tool_name: toolCall.name,
           tool_call_id: toolCall.id,
@@ -396,6 +447,7 @@ export class AgentLoop {
       iterations += 1;
     }
 
+    // 保护性退出：防止模型与工具互相触发导致无限循环。
     finishReason = 'max_tool_iterations';
     finalContent = 'Max tool iterations reached before assistant produced a final response.';
     logError({

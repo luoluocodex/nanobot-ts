@@ -4,6 +4,11 @@ import type { ChannelConfig, ChannelInboundPayload, ChannelName, ChannelRuntimeC
 
 /**
  * 通道适配器基础类：封装 allowFrom、标准化入站和记录出站。
+ *
+ * 设计目标：
+ * 1. 把所有通道共有逻辑（权限、消息标准化、运行态）沉淀到基类。
+ * 2. 让具体通道实现只关注协议差异（HTTP、WebSocket、SDK 事件）。
+ * 3. 保持与上游语义对齐：入站必须先归一化再进入 bus。
  */
 export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   readonly name: ChannelName;
@@ -14,6 +19,9 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 创建通道适配器。
+   *
+   * @param name 通道名称（telegram/discord/feishu/...）
+   * @param config 通道配置（含启用开关、allowFrom 等）
    */
   constructor(name: ChannelName, config: TConfig) {
     this.name = name;
@@ -22,6 +30,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 通道是否启用。
+   * 该值来自配置文件，是调度层决定是否启动通道的基础条件。
    */
   isEnabled(): boolean {
     return this.config.enabled;
@@ -29,6 +38,10 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 启动通道运行态。
+   *
+   * 说明：
+   * 1. 只负责切换状态与注入运行上下文，不做具体网络连接。
+   * 2. 具体通道可在子类中覆写并在前后调用 super.start()。
    */
   async start(runtimeContext?: ChannelRuntimeContext): Promise<void> {
     if (runtimeContext) {
@@ -43,6 +56,8 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 停止通道运行态。
+   *
+   * 说明：关闭后会清理 runtimeContext，防止误发布入站消息。
    */
   async stop(): Promise<void> {
     this.running = false;
@@ -55,6 +70,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 通道是否处于运行态。
+   * 用于管理器健康检查、调试和测试断言。
    */
   isRunning(): boolean {
     return this.running;
@@ -62,6 +78,11 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 是否允许给定 senderId 入站。
+   *
+   * 规则：
+   * 1. allowFrom 为空：默认放行（兼容上游默认行为）。
+   * 2. 精确命中：放行。
+   * 3. 复合 senderId（以 | 分隔）时，只要其中一个命中就放行。
    */
   isAllowedSender(senderId: string): boolean {
     if (this.config.allowFrom.length === 0) {
@@ -82,6 +103,10 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 标准化入站消息。
+   *
+   * 说明：
+   * 1. 把通道私有 payload 转换为统一 InboundMessage。
+   * 2. 统一补齐 timestamp，便于后续会话持久化与诊断追踪。
    */
   toInbound(payload: ChannelInboundPayload): InboundMessage {
     const inbound: InboundMessage = {
@@ -99,7 +124,11 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   }
 
   /**
-   * 发送出站消息（Phase 4 使用内存记录作为默认发送实现）。
+   * 发送出站消息（默认实现）。
+   *
+   * 默认策略：
+   * 1. 仅记录到内存并打日志，不主动连接外部平台。
+   * 2. 真实通道（如 Telegram/Discord/Feishu）应在子类覆写此方法。
    */
   async send(message: OutboundMessage): Promise<void> {
     this.recordSentMessage(message);
@@ -113,6 +142,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 获取已发送消息（用于测试与诊断）。
+   * 返回副本，避免调用方直接修改内部状态。
    */
   getSentMessages(): OutboundMessage[] {
     return [...this.sentMessages];
@@ -120,6 +150,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 获取通道 allowFrom 大小。
+   * 主要用于测试与配置诊断。
    */
   getAllowFromCount(): number {
     return this.config.allowFrom.length;
@@ -127,6 +158,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 记录出站消息（用于测试、诊断与 fallback 行为）。
+   * 子类可复用该方法，保留观测能力。
    */
   protected recordSentMessage(message: OutboundMessage): void {
     this.sentMessages.push(message);
@@ -134,6 +166,10 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 发布入站 payload 到统一总线。
+   *
+   * 安全边界：
+   * 1. 未注入 runtimeContext 时直接丢弃并告警。
+   * 2. 所有入站都必须经过 toInbound 归一化，防止协议碎片泄漏到上层。
    */
   protected async publishInbound(payload: ChannelInboundPayload): Promise<void> {
     if (!this.runtimeContext) {
@@ -148,6 +184,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 获取媒体目录根路径。
+   * 由运行上下文注入；若缺失则回退到默认路径。
    */
   protected getMediaRootDir(): string {
     return this.runtimeContext?.mediaRootDir ?? '~/.nanobot/media';
@@ -155,6 +192,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
 
   /**
    * 获取语音转写 API Key（若存在）。
+   * 通道在处理语音消息时可按需读取，避免直接耦合全局配置对象。
    */
   protected getGroqApiKey(): string {
     return this.runtimeContext?.groqApiKey ?? '';

@@ -6,10 +6,18 @@ import { logWarn } from '../utils/logger.js';
 import { resolveSessionsDir, type PathResolveOptions } from '../utils/paths.js';
 import type { SessionMessage, SessionMetadataLine, SessionSummary } from './types.js';
 
+/**
+ * 生成当前时间的 ISO 字符串。
+ * 统一使用 ISO 格式可避免时区与序列化不一致问题。
+ */
 function nowIso(): string {
   return new Date().toISOString();
 }
 
+/**
+ * 生成安全文件名。
+ * 目的：避免不同系统下非法字符导致的写盘失败。
+ */
 function safeFilename(name: string): string {
   const unsafe = /[<>:"/\\|?*]/g;
   return name.replace(unsafe, '_').trim();
@@ -17,6 +25,10 @@ function safeFilename(name: string): string {
 
 /**
  * 单个会话实体；负责维护消息历史与时间戳。
+ *
+ * 说明：
+ * 1. Session 只负责内存态数据组织，不直接处理磁盘 IO。
+ * 2. 持久化逻辑由 SessionManager 统一管理，便于后续替换存储后端。
  */
 export class Session {
   key: string;
@@ -27,6 +39,8 @@ export class Session {
 
   /**
    * 创建会话对象。
+   *
+   * @param params 初始化参数（可传入历史消息和元数据）
    */
   constructor(params: {
     key: string;
@@ -44,6 +58,10 @@ export class Session {
 
   /**
    * 新增一条消息，并自动刷新更新时间。
+   *
+   * @param role 消息角色（user/assistant/tool/system）
+   * @param content 消息文本内容
+   * @param extra 额外字段（如工具调用信息、追踪字段）
    */
   addMessage(role: string, content: string, extra?: Record<string, unknown>): void {
     const message: SessionMessage = {
@@ -58,6 +76,9 @@ export class Session {
 
   /**
    * 获取用于模型上下文的最近历史。
+   *
+   * @param maxMessages 最大返回条数，默认 50
+   * @returns 只包含 role/content 的精简历史，避免把内部元字段暴露给模型
    */
   getHistory(maxMessages = 50): Array<{ role: string; content: string }> {
     const recent = this.messages.length > maxMessages ? this.messages.slice(-maxMessages) : this.messages;
@@ -66,6 +87,7 @@ export class Session {
 
   /**
    * 清空会话消息。
+   * 常用于手动重置会话上下文。
    */
   clear(): void {
     this.messages = [];
@@ -75,6 +97,10 @@ export class Session {
 
 /**
  * 会话持久化管理器；与上游 Python 的 JSONL 结构兼容。
+ *
+ * 文件格式约定：
+ * 1. 第一行固定 metadata。
+ * 2. 后续每行一条消息，按时间顺序追加。
  */
 export class SessionManager {
   private readonly sessionsDir: string;
@@ -82,20 +108,34 @@ export class SessionManager {
 
   /**
    * 初始化会话管理器。
+   *
+   * @param _workspacePath 预留参数，用于兼容历史构造签名
+   * @param options 路径解析参数（可覆盖默认 ~/.nanobot 目录）
    */
   constructor(_workspacePath: string, options?: PathResolveOptions) {
     this.sessionsDir = resolveSessionsDir(options);
   }
 
+  /**
+   * 确保存储目录存在。
+   */
   private async ensureSessionsDir(): Promise<void> {
     await ensureDir(this.sessionsDir);
   }
 
+  /**
+   * 将业务 session key 映射为磁盘文件路径。
+   * 示例：telegram:123 -> telegram_123.jsonl
+   */
   private getSessionPath(key: string): string {
     const safeKey = safeFilename(key.replace(':', '_'));
     return path.join(this.sessionsDir, `${safeKey}.jsonl`);
   }
 
+  /**
+   * 尝试解析 metadata 行。
+   * 解析失败时返回 null，由上层继续按普通消息行处理。
+   */
   private parseMetadataLine(line: string): SessionMetadataLine | null {
     try {
       const parsed = JSON.parse(line) as SessionMetadataLine;
@@ -110,6 +150,8 @@ export class SessionManager {
 
   /**
    * 按 key 获取会话；不存在时创建新会话。
+   *
+   * 该方法会优先命中进程内缓存，避免频繁读盘。
    */
   async getOrCreate(key: string): Promise<Session> {
     if (this.cache.has(key)) {
@@ -124,6 +166,10 @@ export class SessionManager {
 
   /**
    * 从磁盘加载会话文件。
+   *
+   * 异常策略：
+   * 1. 读取或解析失败时记录告警并返回 null。
+   * 2. 由调用方决定是否创建空会话继续执行。
    */
   async load(key: string): Promise<Session | null> {
     await this.ensureSessionsDir();
@@ -176,6 +222,10 @@ export class SessionManager {
 
   /**
    * 将会话写回 JSONL 文件。
+   *
+   * 写入策略：
+   * 1. 全量重写（metadata + messages），保证文件内容一致性。
+   * 2. 写入后同步刷新内存缓存。
    */
   async save(session: Session): Promise<void> {
     await this.ensureSessionsDir();
@@ -199,6 +249,8 @@ export class SessionManager {
 
   /**
    * 删除指定会话。
+   *
+   * @returns true 表示磁盘文件存在且已删除；false 表示文件本来不存在
    */
   async delete(key: string): Promise<boolean> {
     await this.ensureSessionsDir();
@@ -214,6 +266,8 @@ export class SessionManager {
 
   /**
    * 列出会话摘要并按更新时间倒序排序。
+   *
+   * 仅解析 metadata 行，避免读取全量历史造成性能浪费。
    */
   async listSessions(): Promise<SessionSummary[]> {
     await this.ensureSessionsDir();
