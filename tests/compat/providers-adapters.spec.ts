@@ -1,0 +1,164 @@
+import { describe, expect, test, vi } from 'vitest';
+
+import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
+import {
+  AnthropicAdapter,
+  GeminiVertexAdapter,
+  OpenRouterAdapter,
+  ProviderFactory,
+} from '../../src/providers/index.js';
+import type { ResolvedProvider } from '../../src/providers/types.js';
+
+function createGenerateTextResult() {
+  return {
+    text: 'native-ok',
+    finishReason: 'tool-calls',
+    toolCalls: [
+      {
+        toolCallId: 'call_1',
+        toolName: 'filesystem',
+        input: { path: 'notes.txt' },
+      },
+    ],
+    usage: {
+      inputTokens: 11,
+      outputTokens: 7,
+      totalTokens: 18,
+    },
+    warnings: [],
+    request: {},
+    response: {},
+    providerMetadata: {},
+  };
+}
+
+describe('provider native adapters', () => {
+  test('openrouter adapter returns normalized tool calls', async () => {
+    const generateTextMock = vi.fn(async () => createGenerateTextResult());
+    const adapter = new OpenRouterAdapter({
+      apiKey: 'sk-or-v1-test',
+      baseURL: 'https://openrouter.ai/api/v1',
+      defaultModel: 'openrouter/gpt-4o-mini',
+      generateTextImpl: generateTextMock,
+    });
+
+    const result = await adapter.chat({
+      model: 'openrouter/gpt-4o-mini',
+      messages: [{ role: 'user', content: 'hi' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            description: 'fs',
+            parameters: {
+              type: 'object',
+              properties: {
+                path: { type: 'string' },
+              },
+            },
+          },
+        },
+      ],
+    });
+
+    expect(generateTextMock).toHaveBeenCalledTimes(1);
+    expect(result.finishReason).toBe('tool_calls');
+    expect(result.toolCalls[0]?.name).toBe('filesystem');
+    expect(result.toolCalls[0]?.arguments).toEqual({ path: 'notes.txt' });
+  });
+
+  test('anthropic adapter maps response to unified structure', async () => {
+    const generateTextMock = vi.fn(async () => createGenerateTextResult());
+
+    const adapter = new AnthropicAdapter({
+      apiKey: 'anthropic-key',
+      defaultModel: 'anthropic/claude-sonnet-4-5',
+      generateTextImpl: generateTextMock,
+    });
+
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+
+    expect(result.content).toBe('native-ok');
+    expect(result.usage?.totalTokens).toBe(18);
+  });
+
+  test('gemini vertex adapter validates project/location', async () => {
+    const adapter = new GeminiVertexAdapter({
+      apiKey: 'gemini-key',
+      defaultModel: 'gemini/gemini-2.5-flash',
+    });
+
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+
+    expect(result.finishReason).toBe('error');
+    expect(result.content).toContain('missing provider config');
+    expect(result.content).toContain('project');
+  });
+});
+
+describe('litellm provider fallback', () => {
+  test('falls back to openai-compatible when native adapter fails', async () => {
+    const generateTextMock = vi.fn(async () => {
+      throw new Error('native adapter failed');
+    });
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'fallback-ok',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const resolvedProvider: ResolvedProvider = {
+      name: 'anthropic',
+      logicalName: 'anthropic',
+      model: 'anthropic/claude-sonnet-4-5',
+      resolvedModel: 'claude-sonnet-4-5',
+      apiKey: 'anthropic-key',
+      baseURL: 'https://api.example.com/v1',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer anthropic-key',
+      },
+      configKey: 'anthropic',
+      source: 'model_match',
+      providerKind: 'anthropic',
+      modelOverrides: {},
+      settings: {
+        extraHeaders: {},
+      },
+    };
+
+    const provider = new LiteLLMProvider({
+      resolvedProvider,
+      providerFactory: new ProviderFactory({
+        fetchImpl: fetchMock,
+        generateTextImpl: generateTextMock,
+      }),
+    });
+
+    const result = await provider.chat({
+      messages: [{ role: 'user', content: 'hi' }],
+      model: 'anthropic/claude-sonnet-4-5',
+    });
+
+    expect(generateTextMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.content).toBe('fallback-ok');
+    expect(result.finishReason).toBe('stop');
+  });
+});

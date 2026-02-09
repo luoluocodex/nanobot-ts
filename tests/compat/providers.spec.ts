@@ -4,18 +4,46 @@ import { createDefaultConfig } from '../../src/config/schema.js';
 import { OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
 
 describe('provider registry compatibility', () => {
-  test('detects openrouter by api key prefix', () => {
+  test('detects openrouter by api key prefix and marks native kind', () => {
     const config = createDefaultConfig();
     config.providers.openrouter.apiKey = 'sk-or-v1-abc';
 
-    const resolved = new ProviderRegistry(config).resolve('claude-sonnet');
+    const resolved = new ProviderRegistry(config).resolve('claude-sonnet-4-5');
     expect(resolved).not.toBeNull();
     expect(resolved?.logicalName).toBe('openrouter');
     expect(resolved?.baseURL).toBe('https://openrouter.ai/api/v1');
     expect(resolved?.source).toBe('gateway_detect');
+    expect(resolved?.providerKind).toBe('openrouter');
+    expect(resolved?.resolvedModel).toBe('claude-sonnet-4-5');
   });
 
-  test('resolves qwen model to dashscope provider', () => {
+  test('resolves anthropic with native kind without requiring apiBase', () => {
+    const config = createDefaultConfig();
+    config.providers.anthropic.apiKey = 'anthropic-key';
+
+    const resolved = new ProviderRegistry(config).resolve('anthropic/claude-sonnet-4-5');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('anthropic');
+    expect(resolved?.providerKind).toBe('anthropic');
+    expect(resolved?.resolvedModel).toBe('claude-sonnet-4-5');
+    expect(resolved?.baseURL).toBeUndefined();
+  });
+
+  test('resolves gemini to vertex with project/location defaults', () => {
+    const config = createDefaultConfig();
+    config.providers.gemini.apiKey = 'gemini-key';
+    config.providers.gemini.project = 'demo-project';
+
+    const resolved = new ProviderRegistry(config).resolve('gemini/gemini-2.5-flash');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('gemini');
+    expect(resolved?.providerKind).toBe('gemini_vertex');
+    expect(resolved?.resolvedModel).toBe('gemini-2.5-flash');
+    expect(resolved?.settings.project).toBe('demo-project');
+    expect(resolved?.settings.location).toBe('us-central1');
+  });
+
+  test('resolves qwen model to dashscope provider with litellm prefix', () => {
     const config = createDefaultConfig();
     config.providers.dashscope.apiKey = 'dashscope-key';
 
@@ -24,6 +52,7 @@ describe('provider registry compatibility', () => {
     expect(resolved?.name).toBe('dashscope');
     expect(resolved?.logicalName).toBe('dashscope_qwen');
     expect(resolved?.baseURL).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1');
+    expect(resolved?.resolvedModel).toBe('dashscope/qwen-max-latest');
     expect(resolved?.source).toBe('model_match');
   });
 
@@ -38,6 +67,7 @@ describe('provider registry compatibility', () => {
     expect(resolved?.name).toBe('openai');
     expect(resolved?.baseURL).toBe('http://localhost:9000/v1');
     expect(resolved?.source).toBe('local_gateway');
+    expect(resolved?.providerKind).toBe('openai_compat');
   });
 
   test('falls back to first configured provider when model does not match', () => {
@@ -50,6 +80,7 @@ describe('provider registry compatibility', () => {
     expect(resolved?.name).toBe('vllm');
     expect(resolved?.logicalName).toBe('vllm');
     expect(resolved?.source).toBe('fallback');
+    expect(resolved?.providerKind).toBe('openai_compat');
   });
 });
 

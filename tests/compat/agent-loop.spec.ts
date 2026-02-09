@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AgentLoop } from '../../src/agent/index.js';
 import { createDefaultConfig } from '../../src/config/schema.js';
 import { CronStoreRepository } from '../../src/cron/store.js';
+import { ProviderFactory } from '../../src/providers/index.js';
 import { SessionManager } from '../../src/session/index.js';
 
 const tempDirs: string[] = [];
@@ -104,5 +105,100 @@ describe('agent loop with tools', () => {
 
     const savedSession = await sessionManager.getOrCreate('cli:test');
     expect(savedSession.messages.some((msg) => msg.role === 'assistant' && msg.content === 'done')).toBe(true);
+  });
+
+  test.each([
+    {
+      name: 'openrouter',
+      setup: (config: ReturnType<typeof createDefaultConfig>) => {
+        config.providers.openrouter.apiKey = 'sk-or-v1-test';
+        config.agents.defaults.model = 'claude-sonnet-4-5';
+      },
+    },
+    {
+      name: 'anthropic',
+      setup: (config: ReturnType<typeof createDefaultConfig>) => {
+        config.providers.anthropic.apiKey = 'anthropic-key';
+        config.agents.defaults.model = 'anthropic/claude-sonnet-4-5';
+      },
+    },
+    {
+      name: 'gemini_vertex',
+      setup: (config: ReturnType<typeof createDefaultConfig>) => {
+        config.providers.gemini.apiKey = 'gemini-key';
+        config.providers.gemini.project = 'demo-project';
+        config.providers.gemini.location = 'us-central1';
+        config.agents.defaults.model = 'gemini/gemini-2.5-flash';
+      },
+    },
+  ])('runs tool loop with native provider adapter: $name', async ({ name, setup }) => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), `nanobot-ts-native-${name}-`));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    setup(config);
+    config.agents.defaults.maxToolIterations = 4;
+
+    const generateTextMock = vi.fn(async (request: unknown) => {
+      const payload = request as { messages?: Array<{ role?: string }> };
+      const hasToolMessage = (payload.messages ?? []).some((msg) => msg.role === 'tool');
+
+      if (!hasToolMessage) {
+        return {
+          text: '',
+          finishReason: 'tool-calls',
+          toolCalls: [
+            {
+              toolCallId: 'call_1',
+              toolName: 'filesystem',
+              input: {
+                action: 'write_file',
+                path: 'notes.txt',
+                content: `hello-${name}`,
+              },
+            },
+          ],
+          usage: { inputTokens: 5, outputTokens: 3, totalTokens: 8 },
+          warnings: [],
+          request: {},
+          response: {},
+          providerMetadata: {},
+        };
+      }
+
+      return {
+        text: `done-${name}`,
+        finishReason: 'stop',
+        toolCalls: [],
+        usage: { inputTokens: 9, outputTokens: 4, totalTokens: 13 },
+        warnings: [],
+        request: {},
+        response: {},
+        providerMetadata: {},
+      };
+    });
+
+    const sessionManager = new SessionManager(workspacePath, { homeDir });
+    const cronStore = new CronStoreRepository(undefined, { homeDir });
+
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      sessionManager,
+      cronStore,
+      providerFactory: new ProviderFactory({ generateTextImpl: generateTextMock }),
+    });
+
+    const result = await loop.processDirect('create notes file', `cli:${name}`);
+
+    expect(result.finishReason).toBe('stop');
+    expect(result.content).toBe(`done-${name}`);
+    expect(result.toolCalls).toHaveLength(1);
+    expect(result.toolCalls[0]?.name).toBe('filesystem');
+    expect(generateTextMock).toHaveBeenCalledTimes(2);
+
+    const createdFile = await readFile(path.join(workspacePath, 'notes.txt'), 'utf8');
+    expect(createdFile).toBe(`hello-${name}`);
   });
 });
