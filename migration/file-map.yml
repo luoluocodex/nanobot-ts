@@ -84,6 +84,7 @@
     - "Dockerfile"
     - "docker/**"
     - ".github/workflows/**"
+    - "migration/scripts/check-upstream-drift.sh"
     - "scripts/regression/**"
     - "migration/allowlist-differences.md"
   status: done
@@ -91,3 +92,4 @@
     - "phase5 completed: linux/docker regression scripts"
     - "docker healthcheck and restart policy (unless-stopped)"
     - "allowlist differences documented and linked to api-compat spec"
+    - "upstream drift CI with blocking/warning levels"

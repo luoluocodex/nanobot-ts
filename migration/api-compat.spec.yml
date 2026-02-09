@@ -148,3 +148,23 @@ release_runtime:
       - "docker/compose.runtime.yml"
     must_define_healthcheck: true
     restart_policy: "unless-stopped"
+
+upstream_drift:
+  required_workflow: ".github/workflows/upstream-drift.yml"
+  required_script: "migration/scripts/check-upstream-drift.sh"
+  monitored_scopes:
+    - "nanobot/config"
+    - "nanobot/agent"
+    - "nanobot/providers"
+    - "nanobot/channels"
+    - "nanobot/tools"
+    - "bridge"
+  severity:
+    blocking:
+      - "nanobot/config/**"
+      - "nanobot/channels/**"
+      - "nanobot/providers/**"
+      - "bridge/**"
+    warning:
+      - "nanobot/agent/**"
+      - "nanobot/tools/**"

@@ -20,7 +20,8 @@
     "test:watch": "vitest",
     "onboard": "tsx src/cli/index.ts onboard",
     "regression:linux": "bash scripts/regression/linux-regression.sh",
-    "regression:docker": "bash scripts/regression/docker-regression.sh"
+    "regression:docker": "bash scripts/regression/docker-regression.sh",
+    "drift:check": "bash migration/scripts/check-upstream-drift.sh"
   },
   "dependencies": {
     "commander": "^12.1.0",

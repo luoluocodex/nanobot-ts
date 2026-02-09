@@ -18,6 +18,7 @@ npm run build
 ```bash
 npm run regression:linux
 npm run regression:docker
+npm run drift:check
 ```
 
 ## Docker Runtime
