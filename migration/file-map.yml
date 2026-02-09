@@ -13,11 +13,12 @@
     - "nanobot/config/**"
   ts_glob:
     - "src/config/**"
-  status: doing
+  status: done
   parity:
     - "~/.nanobot/config.json schema keys and defaults"
     - "env and cli override precedence"
-    - "phase0 completed: default config + load/save + onboard generation"
+    - "legacy migration: tools.exec.restrictToWorkspace -> tools.restrictToWorkspace"
+    - "phase1 completed: default config + load/save + migration + fallback behavior"
 
 - scope: providers
   py_glob:
@@ -40,6 +41,7 @@
   parity:
     - "agent loop orchestration and tool execution flow"
     - "session isolation by sessionId/chatId"
+    - "session store format aligned to ~/.nanobot/sessions/*.jsonl (phase1)"
 
 - scope: tools
   py_glob:
@@ -50,6 +52,7 @@
   parity:
     - "filesystem/web/cron/shell tool names and payload contract"
     - "filesystem root guard and shell limits"
+    - "cron store format aligned to ~/.nanobot/cron/jobs.json (phase1)"
 
 - scope: channels
   py_glob:

@@ -2,6 +2,7 @@ import { dirname } from 'node:path';
 
 import { readUtf8File, ensureDir, pathExists, setPosixMode, writeUtf8File } from '../utils/fs.js';
 import { resolveConfigPath, type PathResolveOptions } from '../utils/paths.js';
+import { logInfo, logWarn } from '../utils/logger.js';
 import { createDefaultConfig, parseConfig, type NanobotConfig } from './schema.js';
 
 /**
@@ -11,6 +12,116 @@ export interface LoadConfigResult {
   config: NanobotConfig;
   configPath: string;
   exists: boolean;
+  migrated: boolean;
+  fallbackToDefault: boolean;
+  envOverrideCount: number;
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * 迁移历史配置字段，保持与上游 Python 迁移策略一致。
+ */
+export function migrateLegacyConfig(input: unknown): { migrated: boolean; value: unknown } {
+  if (!isObjectRecord(input)) {
+    return { migrated: false, value: input };
+  }
+
+  const root = structuredClone(input) as Record<string, unknown>;
+  const toolsValue = root.tools;
+  if (!isObjectRecord(toolsValue)) {
+    return { migrated: false, value: root };
+  }
+
+  const execValue = toolsValue.exec;
+  if (!isObjectRecord(execValue)) {
+    return { migrated: false, value: root };
+  }
+
+  const execRestrict = execValue.restrictToWorkspace;
+  if (typeof execRestrict === 'boolean' && toolsValue.restrictToWorkspace === undefined) {
+    toolsValue.restrictToWorkspace = execRestrict;
+    delete execValue.restrictToWorkspace;
+    return { migrated: true, value: root };
+  }
+
+  return { migrated: false, value: root };
+}
+
+function toCamelCase(input: string): string {
+  const normalized = input.toLowerCase();
+  const parts = normalized.split('_').filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    return normalized;
+  }
+  return parts[0] + parts.slice(1).map((part) => part[0]!.toUpperCase() + part.slice(1)).join('');
+}
+
+function parseEnvValue(raw: string): unknown {
+  if (raw === 'true') {
+    return true;
+  }
+  if (raw === 'false') {
+    return false;
+  }
+  if (raw === 'null') {
+    return null;
+  }
+  if (raw !== '' && !Number.isNaN(Number(raw))) {
+    return Number(raw);
+  }
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * 应用 `NANOBOT__...` 环境变量覆盖，使用双下划线表示嵌套路径。
+ */
+export function applyEnvOverrides(input: unknown, env: NodeJS.ProcessEnv = process.env): {
+  value: unknown;
+  count: number;
+} {
+  const root: Record<string, unknown> = isObjectRecord(input) ? structuredClone(input) : {};
+  let count = 0;
+
+  for (const [envKey, envValue] of Object.entries(env)) {
+    if (!envKey.startsWith('NANOBOT__') || envValue === undefined) {
+      continue;
+    }
+    const rawSegments = envKey
+      .replace(/^NANOBOT__/, '')
+      .split('__')
+      .map((segment) => segment.trim())
+      .filter((segment) => segment.length > 0);
+    if (rawSegments.length === 0) {
+      continue;
+    }
+
+    const segments = rawSegments.map(toCamelCase);
+    let current: Record<string, unknown> = root;
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index]!;
+      const isLast = index === segments.length - 1;
+      if (isLast) {
+        current[segment] = parseEnvValue(envValue);
+        count += 1;
+        break;
+      }
+
+      const next = current[segment];
+      if (!isObjectRecord(next)) {
+        current[segment] = {};
+      }
+      current = current[segment] as Record<string, unknown>;
+    }
+  }
+
+  return { value: root, count };
 }
 
 /**
@@ -21,20 +132,72 @@ export async function loadConfig(configPath?: string, options?: PathResolveOptio
   const exists = await pathExists(resolvedConfigPath);
 
   if (!exists) {
+    const envApplied = applyEnvOverrides(createDefaultConfig());
+    if (envApplied.count > 0) {
+      logInfo({
+        module: 'config.loader',
+        action: 'apply_env_override',
+        detail: `count=${envApplied.count}`,
+      });
+    }
+    logInfo({
+      module: 'config.loader',
+      action: 'load_default_config',
+      detail: `path=${resolvedConfigPath}`,
+    });
     return {
-      config: createDefaultConfig(),
+      config: parseConfig(envApplied.value),
       configPath: resolvedConfigPath,
       exists: false,
+      migrated: false,
+      fallbackToDefault: false,
+      envOverrideCount: envApplied.count,
     };
   }
-
-  const raw = await readUtf8File(resolvedConfigPath);
-  const parsedJson = JSON.parse(raw) as unknown;
-  return {
-    config: parseConfig(parsedJson),
-    configPath: resolvedConfigPath,
-    exists: true,
-  };
+  try {
+    const raw = await readUtf8File(resolvedConfigPath);
+    const parsedJson = JSON.parse(raw) as unknown;
+    const migrated = migrateLegacyConfig(parsedJson);
+    if (migrated.migrated) {
+      logInfo({
+        module: 'config.loader',
+        action: 'migrate_legacy_config',
+        detail: `path=${resolvedConfigPath}`,
+      });
+    }
+    const envApplied = applyEnvOverrides(migrated.value);
+    if (envApplied.count > 0) {
+      logInfo({
+        module: 'config.loader',
+        action: 'apply_env_override',
+        detail: `count=${envApplied.count}`,
+      });
+    }
+    return {
+      config: parseConfig(envApplied.value),
+      configPath: resolvedConfigPath,
+      exists: true,
+      migrated: migrated.migrated,
+      fallbackToDefault: false,
+      envOverrideCount: envApplied.count,
+    };
+  } catch (error) {
+    logWarn({
+      module: 'config.loader',
+      action: 'load_config_fallback_to_default',
+      detail: `path=${resolvedConfigPath}`,
+      errorType: error instanceof Error ? error.name : 'UnknownError',
+    });
+    const envApplied = applyEnvOverrides(createDefaultConfig());
+    return {
+      config: parseConfig(envApplied.value),
+      configPath: resolvedConfigPath,
+      exists: true,
+      migrated: false,
+      fallbackToDefault: true,
+      envOverrideCount: envApplied.count,
+    };
+  }
 }
 
 /**

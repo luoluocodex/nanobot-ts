@@ -54,3 +54,17 @@ export function resolveWorkspacePath(workspacePath?: string, options?: PathResol
   }
   return path.join(resolveDataDir(options), 'workspace');
 }
+
+/**
+ * 获取会话持久化目录路径，默认 `~/.nanobot/sessions`。
+ */
+export function resolveSessionsDir(options?: PathResolveOptions): string {
+  return path.join(resolveDataDir(options), 'sessions');
+}
+
+/**
+ * 获取 cron 持久化文件路径，默认 `~/.nanobot/cron/jobs.json`。
+ */
+export function resolveCronStorePath(options?: PathResolveOptions): string {
+  return path.join(resolveDataDir(options), 'cron', 'jobs.json');
+}

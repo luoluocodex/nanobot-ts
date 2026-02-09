@@ -25,10 +25,33 @@ workspace:
 session:
   must_preserve_path: true
   must_preserve_json_schema: true
+  path: "~/.nanobot/sessions/*.jsonl"
+  format: "jsonl"
+  metadata_first_line:
+    required: true
+    required_fields:
+      - "_type=metadata"
+      - "created_at"
+      - "updated_at"
+      - "metadata"
 
 cron:
   must_preserve_path: true
   must_preserve_json_schema: true
+  path: "~/.nanobot/cron/jobs.json"
+  required_fields:
+    - "version"
+    - "jobs[]"
+  job_required_fields:
+    - "id"
+    - "name"
+    - "enabled"
+    - "schedule.kind"
+    - "payload.message"
+    - "state.nextRunAtMs"
+    - "createdAtMs"
+    - "updatedAtMs"
+    - "deleteAfterRun"
 
 provider_resolve:
   transport: "openai_compatible"
