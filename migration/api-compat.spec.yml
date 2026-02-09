@@ -55,14 +55,22 @@ cron:
     - "deleteAfterRun"
 
 provider_resolve:
-  transport: "openai_compatible"
-  endpoint_path: "/v1/chat/completions"
+  transport: "native_first_with_openai_compat_fallback"
+  native_preferred:
+    - "openrouter"
+    - "anthropic"
+    - "gemini_vertex"
+  fallback_transport: "openai_compatible"
+  fallback_endpoint_path: "/v1/chat/completions"
   must_preserve_selection_result: true
   required_providers:
     - "openrouter"
     - "dashscope_qwen"
     - "vllm"
     - "local_gateway"
+  gemini_vertex_required_fields:
+    - "project"
+    - "location"
 
 gateway_ws:
   must_preserve_event_schema: true

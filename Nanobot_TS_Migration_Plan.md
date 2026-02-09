@@ -11,7 +11,7 @@
 1. 上游仓库：`HKUDS/nanobot`
 2. 基线 commit：`cbca6297d61b71039a6b9a3b6e9090fb98b02b60`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
-4. Provider 路线：统一 OpenAI-compatible（`LiteLLMProvider` 允许按“Node 多 Provider SDK 优先”规则实现）
+4. Provider 路线：原生 SDK 优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底
 5. Qwen 固定 endpoint：`/v1/chat/completions`
 6. 治理文件：
    - `migration/baseline.json`
@@ -34,6 +34,11 @@
 1. 配置、workspace、session、cron、gateway、provider resolve、error contract 与上游一致。
 2. 通道（Telegram/Discord/Feishu/WhatsApp/DingTalk/Email）满足真实运行链路，不以 mock 代替。
 3. AgentLoop、spawn/subagent、tools、媒体链路与上游行为一致。
+4. Provider 语义对齐要求：
+   - OpenRouter：网关优先探测（key 前缀/apiBase 关键字），并保留工具调用语义。
+   - Anthropic：原生模型调用路径，不强制 OpenAI 参数映射。
+   - Gemini：固定 Vertex 路径，要求 `project/location` 配置可验证。
+   - fallback：原生适配器异常时，回退到 OpenAI-compatible。
 
 ### 2.3 上线准入
 1. `migration/file-map.yml` 不存在未解释的 missing 条目。
@@ -73,6 +78,7 @@
 1. 对关键域执行源码级比对：`agent/channels/providers/gateway/tools`。
 2. 使用真实链路验证通道收发、媒体、子代理回注。
 3. 将差异收敛结果同步到 `migration/api-compat.spec.yml`。
+4. Provider 专项：完成 OpenRouter/Anthropic/Gemini Vertex 聊天 + tool_calls 闭环验证。
 
 ### R3. 上线准入收敛
 1. 完成 Linux 与 Docker 回归。

@@ -12,6 +12,14 @@
 - Node.js 22.x
 - Linux 优先，支持 Docker
 
+## 2.1 Provider 策略
+- 默认策略：Provider 原生 SDK 优先，OpenAI-compatible 作为兜底。
+- 当前优先原生路径：
+  - OpenRouter：`@openrouter/ai-sdk-provider`
+  - Anthropic：`@ai-sdk/anthropic`
+  - Gemini(Vertex)：`@ai-sdk/google-vertex`
+- Qwen 兼容路径固定：`/v1/chat/completions`
+
 ## 3. 对齐基线与治理入口
 - 上游仓库：`HKUDS/nanobot`
 - 当前基线：`migration/baseline.json`
@@ -36,6 +44,12 @@ npm run regression:docker
 npm run drift:check
 bash tests/test_docker.sh
 ```
+
+## 5.2 Provider 原生一致性验证
+1. 配置 `providers.openrouter.apiKey=sk-or-...`，确认路由命中 OpenRouter 网关规则。
+2. 配置 `providers.anthropic.apiKey`，运行 agent tool loop，确认 `tool_calls` 闭环。
+3. 配置 `providers.gemini.project/location`（Vertex），确认缺省校验与成功调用路径。
+4. 人工触发原生 adapter 初始化失败，确认回落到 OpenAI-compatible 并打印结构化日志。
 
 ## 5.1 与 Upstream 同名场景映射测试
 - `tests/upstream-mapped/tool-validation.spec.ts` 对齐上游 `tests/test_tool_validation.py`
