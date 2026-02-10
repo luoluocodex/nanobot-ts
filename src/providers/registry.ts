@@ -68,8 +68,6 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     providerKind: 'volcengine',
     keywords: ['doubao', 'volcengine', 'ark'],
     defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
-    // 官方建议优先使用合理 token 上限；这里保留保守值，避免默认超限直接 400。
-    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 4096 } }],
   },
   {
     name: 'deepseek',
