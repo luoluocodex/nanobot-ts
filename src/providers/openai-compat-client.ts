@@ -1,4 +1,4 @@
-import { logError } from '../utils/logger.js';
+import { logError, logInfo } from '../utils/logger.js';
 import type {
   NormalizedToolCall,
   OpenAICompatChatRequest,
@@ -27,6 +27,35 @@ interface OpenAIChatCompletionResponse {
     total_tokens?: number;
   };
   [key: string]: unknown;
+}
+
+/**
+ * 将非 ASCII 字符转为 \\uXXXX，满足日志 ASCII 约束。
+ */
+function escapeNonAscii(input: string): string {
+  return input.replace(/[^\x20-\x7E\n\r\t]/g, (ch) => {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code <= 0xffff) {
+      return `\\u${code.toString(16).padStart(4, '0')}`;
+    }
+
+    const base = code - 0x10000;
+    const high = 0xd800 + ((base >> 10) & 0x3ff);
+    const low = 0xdc00 + (base & 0x3ff);
+    return `\\u${high.toString(16)}\\u${low.toString(16)}`;
+  });
+}
+
+/**
+ * 将请求体转成“可读 + 可控长度”的 JSON 日志文本。
+ */
+function toReadableJsonForLog(payload: unknown, maxChars = 16000): string {
+  const pretty = JSON.stringify(payload, null, 2);
+  const ascii = escapeNonAscii(pretty);
+  if (ascii.length <= maxChars) {
+    return ascii;
+  }
+  return `${ascii.slice(0, maxChars)}\n...TRUNCATED totalChars=${ascii.length}`;
 }
 
 /**
@@ -129,6 +158,12 @@ export class OpenAICompatClient {
       ...(request.extraBody ?? {}),
     };
 
+    logInfo({
+      module: 'providers.openai_client',
+      action: 'chat_request_payload',
+      detail: `json=\n${toReadableJsonForLog(payload)}`,
+    });
+
     const response = await this.fetchImpl(this.buildEndpoint('/chat/completions'), {
       method: 'POST',
       headers: this.headers,
@@ -223,6 +258,12 @@ export class OpenAICompatClient {
       stream: true,
       ...(request.extraBody ?? {}),
     };
+
+    logInfo({
+      module: 'providers.openai_client',
+      action: 'chat_stream_payload',
+      detail: `json=\n${toReadableJsonForLog(payload)}`,
+    });
 
     const response = await this.fetchImpl(this.buildEndpoint('/chat/completions'), {
       method: 'POST',
