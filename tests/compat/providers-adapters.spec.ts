@@ -4,6 +4,7 @@ import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
 import {
   AnthropicAdapter,
   GeminiVertexAdapter,
+  OpenAICompatAdapter,
   OpenRouterAdapter,
   ProviderFactory,
 } from '../../src/providers/index.js';
@@ -159,6 +160,74 @@ describe('litellm provider fallback', () => {
     expect(generateTextMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.content).toBe('fallback-ok');
+    expect(result.finishReason).toBe('stop');
+  });
+
+  test('openai-compatible adapter retries without tools when model lacks function calling', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'InvalidParameter',
+            message:
+              'the requested model does not support function calling, please switch to a different model',
+            type: 'BadRequest',
+          },
+        }),
+        { status: 400, statusText: 'Bad Request', headers: { 'content-type': 'application/json' } },
+      );
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'fallback-without-tools-ok',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: {
+            prompt_tokens: 8,
+            completion_tokens: 4,
+            total_tokens: 12,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new OpenAICompatAdapter({
+      apiKey: 'test-key',
+      baseURL: 'https://api.example.com/v1',
+      defaultModel: 'doubao-seed-1-8-250615',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await adapter.chat({
+      model: 'doubao-seed-1-8-250615',
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            parameters: { type: 'object' },
+          },
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondCallBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body ?? '{}')) as {
+      tool_choice?: string;
+      tools?: unknown[];
+    };
+    expect(secondCallBody.tool_choice).toBe('none');
+    expect(secondCallBody.tools).toBeUndefined();
+    expect(result.content).toBe('fallback-without-tools-ok');
     expect(result.finishReason).toBe('stop');
   });
 });

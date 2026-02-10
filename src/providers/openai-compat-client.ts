@@ -30,6 +30,24 @@ interface OpenAIChatCompletionResponse {
 }
 
 /**
+ * OpenAI-compatible HTTP 错误对象。
+ * 目的：让上层可以按状态码与错误体做可控降级（例如关闭 function calling 重试）。
+ */
+export class OpenAICompatHttpError extends Error {
+  readonly status: number;
+  readonly statusText: string;
+  readonly responseBody: string;
+
+  constructor(params: { status: number; statusText: string; responseBody: string }) {
+    super(`OpenAI-compatible request failed: ${params.status} ${params.statusText}`);
+    this.name = 'OpenAICompatHttpError';
+    this.status = params.status;
+    this.statusText = params.statusText;
+    this.responseBody = params.responseBody;
+  }
+}
+
+/**
  * OpenAI-compatible HTTP 客户端。
  */
 export class OpenAICompatClient {
@@ -125,7 +143,11 @@ export class OpenAICompatClient {
         errorType: `HTTP_${response.status}`,
         detail: `statusText=${response.statusText} body=${body.slice(0, 500)}`,
       });
-      throw new Error(`OpenAI-compatible request failed: ${response.status} ${response.statusText}`);
+      throw new OpenAICompatHttpError({
+        status: response.status,
+        statusText: response.statusText,
+        responseBody: body,
+      });
     }
 
     const data = (await response.json()) as OpenAIChatCompletionResponse;
@@ -216,7 +238,11 @@ export class OpenAICompatClient {
         errorType: `HTTP_${response.status}`,
         detail: `statusText=${response.statusText} body=${body.slice(0, 500)}`,
       });
-      throw new Error(`OpenAI-compatible streaming request failed: ${response.status} ${response.statusText}`);
+      throw new OpenAICompatHttpError({
+        status: response.status,
+        statusText: response.statusText,
+        responseBody: body,
+      });
     }
 
     for await (const line of this.readSseLines(response)) {
