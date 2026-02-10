@@ -45,7 +45,7 @@ export class VolcengineAdapter extends BaseProviderAdapter {
       max_tokens:
         typeof this.modelOverrides.max_tokens === 'number'
           ? this.modelOverrides.max_tokens
-          : (params.maxTokens ?? 4096),
+          : (params.maxTokens ?? 8192),
       temperature:
         typeof this.modelOverrides.temperature === 'number'
           ? this.modelOverrides.temperature

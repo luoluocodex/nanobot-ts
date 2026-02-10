@@ -161,7 +161,7 @@ export abstract class BaseProviderAdapter implements LLMProviderAdapter {
     const normalizedMaxTokens =
       typeof this.modelOverrides.max_tokens === 'number'
         ? this.modelOverrides.max_tokens
-        : (params.maxTokens ?? 4096);
+        : (params.maxTokens ?? 8192);
 
     const toolSet = this.toToolSet(params.tools);
     const request: Record<string, unknown> = {
