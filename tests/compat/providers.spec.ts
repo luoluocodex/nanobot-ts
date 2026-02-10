@@ -56,6 +56,20 @@ describe('provider registry compatibility', () => {
     expect(resolved?.source).toBe('model_match');
   });
 
+  test('resolves doubao model to doubao provider with ark default api base', () => {
+    const config = createDefaultConfig();
+    config.providers.doubao.apiKey = 'doubao-key';
+
+    const resolved = new ProviderRegistry(config).resolve('doubao-seed-1-8-251228');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('doubao');
+    expect(resolved?.logicalName).toBe('doubao');
+    expect(resolved?.baseURL).toBe('https://ark.cn-beijing.volces.com/api/v3');
+    expect(resolved?.resolvedModel).toBe('doubao-seed-1-8-251228');
+    expect(resolved?.source).toBe('model_match');
+    expect(resolved?.providerKind).toBe('openai_compat');
+  });
+
   test('detects local gateway by local apiBase', () => {
     const config = createDefaultConfig();
     config.providers.openai.apiKey = 'dummy-key';
@@ -81,6 +95,17 @@ describe('provider registry compatibility', () => {
     expect(resolved?.logicalName).toBe('vllm');
     expect(resolved?.source).toBe('fallback');
     expect(resolved?.providerKind).toBe('openai_compat');
+  });
+
+  test('fallback prefers doubao when model does not match any keyword', () => {
+    const config = createDefaultConfig();
+    config.providers.deepseek.apiKey = 'deepseek-key';
+    config.providers.doubao.apiKey = 'doubao-key';
+
+    const resolved = new ProviderRegistry(config).resolve('unknown-model');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('doubao');
+    expect(resolved?.source).toBe('fallback');
   });
 });
 

@@ -8,6 +8,7 @@ export type ProviderKey =
   | 'openai'
   | 'openrouter'
   | 'deepseek'
+  | 'doubao'
   | 'groq'
   | 'zhipu'
   | 'dashscope'

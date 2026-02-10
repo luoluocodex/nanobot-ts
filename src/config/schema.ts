@@ -92,6 +92,7 @@ const NanobotConfigSchema = z
         openai: ProviderConfigSchema.default({}),
         openrouter: ProviderConfigSchema.default({}),
         deepseek: ProviderConfigSchema.default({}),
+        doubao: ProviderConfigSchema.default({}),
         groq: ProviderConfigSchema.default({}),
         zhipu: ProviderConfigSchema.default({}),
         dashscope: ProviderConfigSchema.default({}),

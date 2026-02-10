@@ -68,6 +68,8 @@ provider_resolve:
     - "dashscope_qwen"
     - "vllm"
     - "local_gateway"
+  optional_providers:
+    - "doubao"
   gemini_vertex_required_fields:
     - "project"
     - "location"

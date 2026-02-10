@@ -71,6 +71,13 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     skipPrefixes: ['deepseek/'],
   },
   {
+    name: 'doubao',
+    logicalName: 'doubao',
+    providerKind: 'openai_compat',
+    keywords: ['doubao', 'volcengine'],
+    defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
+  },
+  {
     name: 'gemini',
     logicalName: 'gemini',
     providerKind: 'gemini_vertex',
@@ -321,7 +328,15 @@ export class ProviderRegistry {
   }
 
   private resolveFallback(model: string): ResolvedProvider | null {
-    const priority: ProviderKey[] = ['openrouter', 'dashscope', 'vllm', 'openai', 'anthropic', 'gemini'];
+    const priority: ProviderKey[] = [
+      'openrouter',
+      'dashscope',
+      'vllm',
+      'doubao',
+      'openai',
+      'anthropic',
+      'gemini',
+    ];
 
     for (const key of priority) {
       const spec = PROVIDER_SPECS.find((item) => item.name === key);
