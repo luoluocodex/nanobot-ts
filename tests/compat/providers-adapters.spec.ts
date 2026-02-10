@@ -11,6 +11,33 @@ import {
 } from '../../src/providers/index.js';
 import type { ResolvedProvider } from '../../src/providers/types.js';
 
+/**
+ * 兼容 `Headers` / 数组 / 普通对象三种 header 结构读取方式。
+ */
+function readHeaderValue(headers: HeadersInit | undefined, key: string): string {
+  if (!headers) {
+    return '';
+  }
+
+  const lowered = key.toLowerCase();
+  if (headers instanceof Headers) {
+    return headers.get(key) ?? headers.get(lowered) ?? '';
+  }
+
+  if (Array.isArray(headers)) {
+    const matched = headers.find(([headerKey]) => headerKey.toLowerCase() === lowered);
+    return matched?.[1] ?? '';
+  }
+
+  const record = headers as Record<string, string>;
+  for (const [headerKey, headerValue] of Object.entries(record)) {
+    if (headerKey.toLowerCase() === lowered) {
+      return headerValue;
+    }
+  }
+  return '';
+}
+
 function createGenerateTextResult() {
   return {
     text: 'native-ok',
@@ -157,7 +184,7 @@ describe('provider native adapters', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(String(url)).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
-    expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer volcengine-key');
+    expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'authorization')).toBe('Bearer volcengine-key');
     expect(result.finishReason).toBe('tool_calls');
     expect(result.toolCalls[0]?.name).toBe('filesystem');
     expect(result.toolCalls[0]?.arguments).toEqual({ path: 'README.md' });

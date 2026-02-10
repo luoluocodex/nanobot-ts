@@ -11,7 +11,7 @@
   - `OpenRouterAdapter`
   - `AnthropicAdapter`
   - `GeminiVertexAdapter`
-  - `VolcengineAdapter`
+  - `VolcengineAdapter`（基于 OpenAI Node SDK 直连方舟兼容端点）
 - OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`moonshot`
 - 兜底适配器：`OpenAICompatAdapter`
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现。
