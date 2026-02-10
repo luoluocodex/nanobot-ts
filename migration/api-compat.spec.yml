@@ -60,15 +60,19 @@ provider_resolve:
     - "openrouter"
     - "anthropic"
     - "gemini_vertex"
+    - "volcengine"
   fallback_transport: "openai_compatible"
   fallback_endpoint_path: "/v1/chat/completions"
   must_preserve_selection_result: true
+  native_sdk_only:
+    - "volcengine"
   required_providers:
     - "openrouter"
     - "dashscope_qwen"
     - "vllm"
     - "local_gateway"
   optional_providers:
+    - "volcengine"
     - "doubao"
   gemini_vertex_required_fields:
     - "project"

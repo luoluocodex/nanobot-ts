@@ -56,19 +56,30 @@ describe('provider registry compatibility', () => {
     expect(resolved?.source).toBe('model_match');
   });
 
-  test('resolves doubao model to doubao provider with ark default api base', () => {
+  test('resolves doubao model to volcengine provider with ark default api base', () => {
     const config = createDefaultConfig();
-    config.providers.doubao.apiKey = 'doubao-key';
+    config.providers.volcengine.apiKey = 'volcengine-key';
 
     const resolved = new ProviderRegistry(config).resolve('doubao-seed-1-8-251228');
     expect(resolved).not.toBeNull();
-    expect(resolved?.name).toBe('doubao');
-    expect(resolved?.logicalName).toBe('doubao');
+    expect(resolved?.name).toBe('volcengine');
+    expect(resolved?.logicalName).toBe('volcengine');
     expect(resolved?.baseURL).toBe('https://ark.cn-beijing.volces.com/api/v3');
     expect(resolved?.resolvedModel).toBe('doubao-seed-1-8-251228');
     expect(resolved?.source).toBe('model_match');
-    expect(resolved?.providerKind).toBe('openai_compat');
+    expect(resolved?.providerKind).toBe('volcengine');
     expect(resolved?.modelOverrides?.max_tokens).toBe(4096);
+  });
+
+  test('keeps backward compatibility for legacy doubao config key', () => {
+    const config = createDefaultConfig();
+    config.providers.doubao.apiKey = 'legacy-doubao-key';
+
+    const resolved = new ProviderRegistry(config).resolve('doubao-seed-1-8-251228');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('volcengine');
+    expect(resolved?.providerKind).toBe('volcengine');
+    expect(resolved?.source).toBe('model_match');
   });
 
   test('detects local gateway by local apiBase', () => {
@@ -98,14 +109,14 @@ describe('provider registry compatibility', () => {
     expect(resolved?.providerKind).toBe('openai_compat');
   });
 
-  test('fallback prefers doubao when model does not match any keyword', () => {
+  test('fallback prefers volcengine when model does not match any keyword', () => {
     const config = createDefaultConfig();
     config.providers.deepseek.apiKey = 'deepseek-key';
     config.providers.doubao.apiKey = 'doubao-key';
 
     const resolved = new ProviderRegistry(config).resolve('unknown-model');
     expect(resolved).not.toBeNull();
-    expect(resolved?.name).toBe('doubao');
+    expect(resolved?.name).toBe('volcengine');
     expect(resolved?.source).toBe('fallback');
   });
 });

@@ -11,7 +11,8 @@
   - `OpenRouterAdapter`
   - `AnthropicAdapter`
   - `GeminiVertexAdapter`
-- OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`doubao`、`moonshot`
+  - `VolcengineAdapter`
+- OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`moonshot`
 - 兜底适配器：`OpenAICompatAdapter`
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现。
 
@@ -22,7 +23,8 @@
 - `OpenRouterAdapter`
 - `AnthropicAdapter`
 - `GeminiVertexAdapter`
+- `VolcengineAdapter`
 - `OpenAICompatAdapter`
 
 ## Keywords
-provider registry, native sdk, openrouter, anthropic, gemini vertex, doubao, fallback, tool_calls
+provider registry, native sdk, openrouter, anthropic, gemini vertex, volcengine, fallback, tool_calls

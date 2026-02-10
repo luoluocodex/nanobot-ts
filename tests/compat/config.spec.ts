@@ -11,6 +11,7 @@ describe('config compatibility', () => {
     expect(config.tools.restrictToWorkspace).toBe(false);
     expect(config.gateway.port).toBe(18790);
     expect(config.providers.openrouter.apiKey).toBe('');
+    expect(config.providers.volcengine.apiKey).toBe('');
     expect(config.providers.doubao.apiKey).toBe('');
     expect(config.providers.gemini.location).toBe('us-central1');
     expect(config.channels.telegram.allowFrom).toEqual([]);

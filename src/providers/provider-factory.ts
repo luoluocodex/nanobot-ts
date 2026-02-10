@@ -5,6 +5,7 @@ import { AnthropicAdapter } from './adapters/anthropic-adapter.js';
 import { GeminiVertexAdapter } from './adapters/gemini-vertex-adapter.js';
 import { OpenAICompatAdapter } from './adapters/openai-compat-adapter.js';
 import { OpenRouterAdapter } from './adapters/openrouter-adapter.js';
+import { VolcengineAdapter } from './adapters/volcengine-adapter.js';
 
 /**
  * ProviderFactory 初始化参数。
@@ -49,6 +50,10 @@ export class ProviderFactory {
       });
     }
 
+    if (providerKind === 'volcengine') {
+      return new VolcengineAdapter(common);
+    }
+
     return new OpenAICompatAdapter(common);
   }
 
@@ -72,7 +77,8 @@ export class ProviderFactory {
    * 判断 provider 是否需要兜底策略。
    */
   shouldUseFallback(providerKind: ProviderKind): boolean {
-    return providerKind !== 'openai_compat';
+    // Volcengine 按 SDK-only 路线接入，避免回退到通用 OpenAI-compatible 语义。
+    return providerKind !== 'openai_compat' && providerKind !== 'volcengine';
   }
 
   /**

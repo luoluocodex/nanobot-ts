@@ -63,21 +63,21 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     keywords: ['claude', 'anthropic'],
   },
   {
+    name: 'volcengine',
+    logicalName: 'volcengine',
+    providerKind: 'volcengine',
+    keywords: ['doubao', 'volcengine', 'ark'],
+    defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
+    // 官方建议优先使用合理 token 上限；这里保留保守值，避免默认超限直接 400。
+    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 4096 } }],
+  },
+  {
     name: 'deepseek',
     logicalName: 'deepseek',
     providerKind: 'openai_compat',
     keywords: ['deepseek'],
     litellmPrefix: 'deepseek',
     skipPrefixes: ['deepseek/'],
-  },
-  {
-    name: 'doubao',
-    logicalName: 'doubao',
-    providerKind: 'openai_compat',
-    keywords: ['doubao', 'volcengine'],
-    defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
-    // Doubao 当前常见账户配额上限为 4096；先做保守限制，避免因配置过大直接 400。
-    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 4096 } }],
   },
   {
     name: 'gemini',
@@ -151,7 +151,15 @@ function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
 
 function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
   const entry = config.providers[key] as ProviderConfigEntry | undefined;
-  return entry;
+  if (key !== 'volcengine') {
+    return entry;
+  }
+
+  // 兼容历史 `providers.doubao`，并优先使用新字段 `providers.volcengine`。
+  if (isConfiguredProvider(entry)) {
+    return entry;
+  }
+  return config.providers.doubao as ProviderConfigEntry | undefined;
 }
 
 function normalizeModelForKind(spec: ProviderSpec, model: string): string {
@@ -334,7 +342,7 @@ export class ProviderRegistry {
       'openrouter',
       'dashscope',
       'vllm',
-      'doubao',
+      'volcengine',
       'openai',
       'anthropic',
       'gemini',

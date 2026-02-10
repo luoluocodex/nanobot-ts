@@ -5,6 +5,7 @@ export { OpenAICompatAdapter } from './adapters/openai-compat-adapter.js';
 export { OpenRouterAdapter } from './adapters/openrouter-adapter.js';
 export { AnthropicAdapter } from './adapters/anthropic-adapter.js';
 export { GeminiVertexAdapter } from './adapters/gemini-vertex-adapter.js';
+export { VolcengineAdapter } from './adapters/volcengine-adapter.js';
 export { GroqTranscriptionProvider } from './transcription.js';
 export { ProviderRegistry, resolveProvider } from './registry.js';
 export type {

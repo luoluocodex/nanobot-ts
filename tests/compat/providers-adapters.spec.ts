@@ -7,6 +7,7 @@ import {
   OpenAICompatAdapter,
   OpenRouterAdapter,
   ProviderFactory,
+  VolcengineAdapter,
 } from '../../src/providers/index.js';
 import type { ResolvedProvider } from '../../src/providers/types.js';
 
@@ -99,6 +100,67 @@ describe('provider native adapters', () => {
     expect(result.finishReason).toBe('error');
     expect(result.content).toContain('missing provider config');
     expect(result.content).toContain('project');
+  });
+
+  test('volcengine adapter sends native request and normalizes tool calls', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                content: '',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: {
+                      name: 'filesystem',
+                      arguments: '{"path":"README.md"}',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: {
+            prompt_tokens: 15,
+            completion_tokens: 6,
+            total_tokens: 21,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new VolcengineAdapter({
+      apiKey: 'volcengine-key',
+      baseURL: 'https://ark.cn-beijing.volces.com/api/v3',
+      defaultModel: 'doubao-seed-1-8-251228',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'read README' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            parameters: { type: 'object' },
+          },
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
+    expect((init?.headers as Record<string, string>)?.Authorization).toBe('Bearer volcengine-key');
+    expect(result.finishReason).toBe('tool_calls');
+    expect(result.toolCalls[0]?.name).toBe('filesystem');
+    expect(result.toolCalls[0]?.arguments).toEqual({ path: 'README.md' });
   });
 });
 
