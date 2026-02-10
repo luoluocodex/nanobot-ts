@@ -68,6 +68,8 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     providerKind: 'volcengine',
     keywords: ['doubao', 'volcengine', 'ark'],
     defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
+    // 为 doubao 系列模型显式下发默认上限，保持 provider 解析结果稳定可预期。
+    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 8192 } }],
   },
   {
     name: 'deepseek',
@@ -148,16 +150,7 @@ function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
 }
 
 function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
-  const entry = config.providers[key] as ProviderConfigEntry | undefined;
-  if (key !== 'volcengine') {
-    return entry;
-  }
-
-  // 兼容历史 `providers.doubao`，并优先使用新字段 `providers.volcengine`。
-  if (isConfiguredProvider(entry)) {
-    return entry;
-  }
-  return config.providers.doubao as ProviderConfigEntry | undefined;
+  return config.providers[key] as ProviderConfigEntry | undefined;
 }
 
 function normalizeModelForKind(spec: ProviderSpec, model: string): string {

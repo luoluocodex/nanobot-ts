@@ -9,7 +9,6 @@ export type ProviderKey =
   | 'openrouter'
   | 'volcengine'
   | 'deepseek'
-  | 'doubao'
   | 'groq'
   | 'zhipu'
   | 'dashscope'

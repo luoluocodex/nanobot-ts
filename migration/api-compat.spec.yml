@@ -73,7 +73,6 @@ provider_resolve:
     - "local_gateway"
   optional_providers:
     - "volcengine"
-    - "doubao"
   gemini_vertex_required_fields:
     - "project"
     - "location"

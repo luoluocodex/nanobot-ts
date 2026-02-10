@@ -68,18 +68,7 @@ describe('provider registry compatibility', () => {
     expect(resolved?.resolvedModel).toBe('doubao-seed-1-8-251228');
     expect(resolved?.source).toBe('model_match');
     expect(resolved?.providerKind).toBe('volcengine');
-    expect(resolved?.modelOverrides?.max_tokens).toBe(4096);
-  });
-
-  test('keeps backward compatibility for legacy doubao config key', () => {
-    const config = createDefaultConfig();
-    config.providers.doubao.apiKey = 'legacy-doubao-key';
-
-    const resolved = new ProviderRegistry(config).resolve('doubao-seed-1-8-251228');
-    expect(resolved).not.toBeNull();
-    expect(resolved?.name).toBe('volcengine');
-    expect(resolved?.providerKind).toBe('volcengine');
-    expect(resolved?.source).toBe('model_match');
+    expect(resolved?.modelOverrides?.max_tokens).toBe(8192);
   });
 
   test('detects local gateway by local apiBase', () => {
@@ -112,7 +101,7 @@ describe('provider registry compatibility', () => {
   test('fallback prefers volcengine when model does not match any keyword', () => {
     const config = createDefaultConfig();
     config.providers.deepseek.apiKey = 'deepseek-key';
-    config.providers.doubao.apiKey = 'doubao-key';
+    config.providers.volcengine.apiKey = 'volcengine-key';
 
     const resolved = new ProviderRegistry(config).resolve('unknown-model');
     expect(resolved).not.toBeNull();
