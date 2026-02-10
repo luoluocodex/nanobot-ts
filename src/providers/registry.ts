@@ -76,6 +76,8 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     providerKind: 'openai_compat',
     keywords: ['doubao', 'volcengine'],
     defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
+    // Doubao 当前常见账户配额上限为 4096；先做保守限制，避免因配置过大直接 400。
+    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 4096 } }],
   },
   {
     name: 'gemini',

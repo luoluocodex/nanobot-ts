@@ -68,6 +68,7 @@ describe('provider registry compatibility', () => {
     expect(resolved?.resolvedModel).toBe('doubao-seed-1-8-251228');
     expect(resolved?.source).toBe('model_match');
     expect(resolved?.providerKind).toBe('openai_compat');
+    expect(resolved?.modelOverrides?.max_tokens).toBe(4096);
   });
 
   test('detects local gateway by local apiBase', () => {
