@@ -1,64 +1,185 @@
 # nanobot-ts
 
-`HKUDS/nanobot` 的 TypeScript 迁移工程。
+`nanobot-ts` 是 `HKUDS/nanobot` 的 TypeScript 迁移工程。
+项目目标是：在 Node.js/TypeScript 运行时下，保持与上游 Python 版本的模块映射和运行语义一致，并提供可直接部署的 Linux/Docker 运行路径。
 
-## 1. 项目目标（结果导向）
-本项目目标是对上游 `HKUDS/nanobot` 做到：
-1. 模块与文件命名尽可能 1:1 对齐。
-2. 在 1:1 基础上实现运行语义一致。
-3. 仅在 TS/Node 约束下允许非 1:1，并要求可追溯登记。
+## 项目是什么
+- 上游对齐目标：`HKUDS/nanobot`（见 `migration/baseline.json`）
+- 核心能力：Agent loop、tools、session/cron、gateway、多通道（含飞书）
+- Provider 路线：原生优先 + OpenAI-compatible 兜底
+- 默认运行环境：Node.js 22 + Linux + Docker
 
-## 2. 运行环境
+## 如何使用（本地开发）
+
+### 1. 环境准备
 - Node.js 22.x
-- Linux 优先，支持 Docker
+- npm 10+
 
-## 2.1 Provider 策略
-- 默认策略：Provider 原生 SDK 优先，OpenAI-compatible 作为兜底。
-- 当前优先原生路径：
-  - OpenRouter：`@openrouter/ai-sdk-provider`
-  - Anthropic：`@ai-sdk/anthropic`
-  - Gemini(Vertex)：`@ai-sdk/google-vertex`
-- Qwen 兼容路径固定：`/v1/chat/completions`
-
-## 3. 对齐基线与治理入口
-- 上游仓库：`HKUDS/nanobot`
-- 当前基线：`migration/baseline.json`
-- 文件映射台账：`migration/file-map.yml`
-- 契约规范：`migration/api-compat.spec.yml`
-- 迁移结果计划：`Nanobot_TS_Migration_Plan.md`
-
-## 4. 上线准入标准
-1. `migration/file-map.yml` 无未解释的 non-1:1 或 missing。
-2. 关键域 `agent/channels/providers/gateway/tools` 完成语义对齐。
-3. 兼容测试、回归测试、容器验证通过。
-
-## 5. 快速验证命令
+### 2. 安装与初始化
 ```bash
 npm ci
-npm run lint
+npm run build
+npm run onboard
+```
+
+### 3. 基础命令
+```bash
+# 查看配置与工作区状态
+npm run start -- status
+
+# 单轮对话
+npm run start -- agent -m "Hello"
+
+# 交互对话
+npm run start -- agent
+
+# 启动网关（会拉起通道运行时）
+npm run start -- gateway --host 0.0.0.0 --port 18790 --heartbeat-ms 15000
+```
+
+说明：
+- `channels status/simulate` 主要用于状态检查和模拟，不是生产运行入口。
+- 生产运行入口是 `gateway` 命令。
+
+## Docker 使用
+
+### 1. 本地构建镜像
+```bash
+docker build -t nanobot-ts:latest -f Dockerfile .
+```
+
+### 2. 初始化配置（一次性）
+```bash
+docker run --rm \
+  -v nanobot_home:/root/.nanobot \
+  nanobot-ts:latest \
+  onboard
+```
+
+### 3. 启动服务
+```bash
+docker run -d \
+  --name nanobot-gateway \
+  --restart unless-stopped \
+  -p 18790:18790 \
+  -v nanobot_home:/root/.nanobot \
+  nanobot-ts:latest \
+  gateway --host 0.0.0.0 --port 18790 --heartbeat-ms 15000
+```
+
+### 4. 健康检查与日志
+```bash
+docker logs -f nanobot-gateway
+docker inspect --format '{{json .State.Health}}' nanobot-gateway
+```
+
+## Synology NAS（Docker 套件）部署
+你当前使用的是 DSM 的 Docker 套件（支持导入镜像）。推荐两种方式：
+
+### 方式 A：直接拉取已发布镜像（推荐）
+本项目支持发布到 GHCR（GitHub Container Registry），在 NAS 上可直接 pull：
+```bash
+docker pull ghcr.io/<github_owner>/nanobot-ts:latest
+```
+然后按上面的 `docker run` 参数创建容器。
+
+### 方式 B：导入离线镜像（免安装依赖）
+适用于内网或离线场景。
+
+1. 在构建机导出镜像：
+```bash
+docker save -o nanobot-ts-latest.tar nanobot-ts:latest
+```
+2. 在 Synology Docker 套件中进入「映像」->「新增」->「从文件导入」，选择 `nanobot-ts-latest.tar`。
+3. 导入后创建容器，挂载 `/root/.nanobot` 持久化目录，并开放 `18790` 端口。
+
+说明：
+- `<github_owner>` 为仓库拥有者（个人或组织）。
+- 如果仓库公开且镜像包设为 public，Synology 可直接拉取，无需额外安装依赖。
+- 若镜像是 private，需要先在 NAS 执行 `docker login ghcr.io`。
+
+## Kimi + 飞书 最小可用配置
+编辑 `~/.nanobot/config.json`（容器内路径 `/root/.nanobot/config.json`）：
+
+```json
+{
+  "agents": {
+    "defaults": {
+      "workspace": "/root/.nanobot/workspace",
+      "model": "kimi-k2-turbo-preview",
+      "maxTokens": 8192,
+      "temperature": 0.7,
+      "maxToolIterations": 20
+    }
+  },
+  "providers": {
+    "moonshot": {
+      "apiKey": "YOUR_KIMI_API_KEY",
+      "apiBase": "https://api.moonshot.cn/v1"
+    }
+  },
+  "channels": {
+    "feishu": {
+      "enabled": true,
+      "allowFrom": [],
+      "appId": "YOUR_FEISHU_APP_ID",
+      "appSecret": "YOUR_FEISHU_APP_SECRET",
+      "encryptKey": "",
+      "verificationToken": ""
+    }
+  },
+  "gateway": {
+    "host": "0.0.0.0",
+    "port": 18790
+  }
+}
+```
+
+飞书侧需要：
+1. 创建自建应用并启用机器人能力
+2. 订阅事件 `im.message.receive_v1`
+3. 开启长连接接收事件
+4. 将机器人安装到企业并拉入测试会话
+
+## 内测建议步骤
+1. 配置检查：`nanobot status`
+2. 启动网关：`nanobot gateway ...`
+3. 飞书发送文本消息，确认机器人回包
+4. 验证工具闭环（如让机器人创建文件）
+5. 多账号并发测试、异常 key 测试、日志检索测试
+
+## 测试与回归
+```bash
 npm run typecheck
 npm test
-npm run build
 npm run regression:linux
 npm run regression:docker
 npm run drift:check
-bash tests/test_docker.sh
 ```
 
-## 5.2 Provider 原生一致性验证
-1. 配置 `providers.openrouter.apiKey=sk-or-...`，确认路由命中 OpenRouter 网关规则。
-2. 配置 `providers.anthropic.apiKey`，运行 agent tool loop，确认 `tool_calls` 闭环。
-3. 配置 `providers.gemini.project/location`（Vertex），确认缺省校验与成功调用路径。
-4. 人工触发原生 adapter 初始化失败，确认回落到 OpenAI-compatible 并打印结构化日志。
+## 镜像发布（维护者）
+仓库内置发布工作流：`.github/workflows/docker-image.yml`
 
-## 5.1 与 Upstream 同名场景映射测试
-- `tests/upstream-mapped/tool-validation.spec.ts` 对齐上游 `tests/test_tool_validation.py`
-- `tests/upstream-mapped/email-channel.spec.ts` 对齐上游 `tests/test_email_channel.py`
-- `tests/test_docker.sh` 对齐上游 `tests/test_docker.sh`
+触发条件：
+- push 到默认分支
+- push tag（如 `v0.1.0`）
+- 手动触发 `workflow_dispatch`
 
-## 6. 飞书联调路径（上线前必测）
-1. 执行 `nanobot onboard` 生成配置。
-2. 在飞书开放平台创建应用，开启机器人权限与长连接接收事件。
-3. 配置 `appId/appSecret`，并设置 `channels.feishu.enabled=true`。
-4. 启动 `nanobot channels`。
-5. 在飞书发送文本、图片、语音消息，验证回包与日志链路。
+发布目标：
+- `ghcr.io/<github_owner>/nanobot-ts`
+
+常用 tag：
+- `latest`（默认分支）
+- `vX.Y.Z`（语义化版本 tag）
+- `sha-xxxxxxx`（提交短 SHA）
+
+## 迁移治理与对齐资料
+- 迁移结果计划：`Nanobot_TS_Migration_Plan.md`
+- 代理执行约束：`AGENTS.md`
+- 上游基线：`migration/baseline.json`
+- 文件映射：`migration/file-map.yml`
+- 契约规范：`migration/api-compat.spec.yml`
+
+## 上游参考
+- 上游仓库：`HKUDS/nanobot`
+- 上游 README：<https://github.com/HKUDS/nanobot/blob/main/nanobot/README.md>
