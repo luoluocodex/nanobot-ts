@@ -7,6 +7,7 @@
 - 提供可检索的技能说明（frontmatter + markdown body）。
 - 支持 `SkillsLoader` 枚举与按需读取。
 - 提供 tmux 等技能的辅助脚本资源。
+- 内置技能包含 `cron/github/weather/summarize/tmux/clawhub/memory/skill-creator`。
 
 ## 关键文件
 - `*/SKILL.md`：技能主文档。

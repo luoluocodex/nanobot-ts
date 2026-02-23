@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: cbca6297d61b71039a6b9a3b6e9090fb98b02b60
-updated_at: 2026-02-10
+baseline_ref: b2a1d1208ed5985f9db04e4253e7546fe561fe73
+updated_at: 2026-02-23
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -81,7 +81,7 @@ scopes:
   - scope: providers
     upstream_root: "nanobot/providers/"
     ts_root: "src/providers/"
-    status: done
+    status: blocked
     file_map:
       - upstream: "nanobot/providers/registry.py"
         ts:
@@ -113,6 +113,21 @@ scopes:
         state: done
         diff_type: rename
         note: "Groq transcription provider aligned in providers scope"
+      - upstream: "nanobot/providers/custom_provider.py"
+        ts:
+          - "src/providers/registry.ts"
+          - "src/providers/adapters/openai-compat-adapter.ts"
+        state: done
+        diff_type: split
+        note: "Custom provider resolved by registry and executed through OpenAI-compatible adapter"
+      - upstream: "nanobot/providers/openai_codex_provider.py"
+        ts:
+          - "src/providers/registry.ts"
+        state: missing
+        diff_type: runtime_wrapper
+        severity: blocking
+        target_date: 2026-03-15
+        note: "OAuth lifecycle and codex-specific API contract not fully implemented yet"
       - upstream: "nanobot/providers/__init__.py"
         ts:
           - "src/providers/index.ts"
@@ -226,6 +241,13 @@ scopes:
           - "src/tools/impl/spawn.ts"
         state: done
         diff_type: rename
+      - upstream: "nanobot/agent/tools/mcp.py"
+        ts:
+          - "src/tools/impl/mcp.ts"
+          - "src/tools/factory.ts"
+        state: done
+        diff_type: runtime_wrapper
+        note: "Temporary MCP placeholder tools keep contract observable; full MCP transport remains pending"
       - upstream: "nanobot/agent/tools/__init__.py"
         ts:
           - "src/tools/index.ts"
@@ -267,6 +289,21 @@ scopes:
           - "src/channels/whatsapp.ts"
         state: done
         diff_type: rename
+      - upstream: "nanobot/channels/mochat.py"
+        ts:
+          - "src/channels/mochat.ts"
+        state: done
+        diff_type: runtime_wrapper
+      - upstream: "nanobot/channels/slack.py"
+        ts:
+          - "src/channels/slack.ts"
+        state: done
+        diff_type: runtime_wrapper
+      - upstream: "nanobot/channels/qq.py"
+        ts:
+          - "src/channels/qq.ts"
+        state: done
+        diff_type: runtime_wrapper
       - upstream: "nanobot/channels/dingtalk.py"
         ts:
           - "src/channels/dingtalk.ts"
@@ -383,9 +420,19 @@ scopes:
           - "src/skills/cron/SKILL.md"
         state: done
         diff_type: one_to_one
+      - upstream: "nanobot/skills/clawhub/SKILL.md"
+        ts:
+          - "src/skills/clawhub/SKILL.md"
+        state: done
+        diff_type: one_to_one
       - upstream: "nanobot/skills/github/SKILL.md"
         ts:
           - "src/skills/github/SKILL.md"
+        state: done
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/memory/SKILL.md"
+        ts:
+          - "src/skills/memory/SKILL.md"
         state: done
         diff_type: one_to_one
       - upstream: "nanobot/skills/skill-creator/SKILL.md"
@@ -456,46 +503,60 @@ scopes:
         diff_type: one_to_one
 
   - scope: workspace_templates
-    upstream_root: "workspace/"
+    upstream_root: "nanobot/templates/"
     ts_root: "migration/fixtures/upstream-workspace + src/onboard/"
     status: done
     file_map:
-      - upstream: "workspace/AGENTS.md"
+      - upstream: "nanobot/templates/AGENTS.md"
         ts:
           - "migration/fixtures/upstream-workspace/AGENTS.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
-      - upstream: "workspace/HEARTBEAT.md"
+      - upstream: "nanobot/templates/HEARTBEAT.md"
         ts:
           - "migration/fixtures/upstream-workspace/HEARTBEAT.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
-      - upstream: "workspace/SOUL.md"
+      - upstream: "nanobot/templates/SOUL.md"
         ts:
           - "migration/fixtures/upstream-workspace/SOUL.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
-      - upstream: "workspace/TOOLS.md"
+      - upstream: "nanobot/templates/TOOLS.md"
         ts:
           - "migration/fixtures/upstream-workspace/TOOLS.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
-      - upstream: "workspace/USER.md"
+      - upstream: "nanobot/templates/USER.md"
         ts:
           - "migration/fixtures/upstream-workspace/USER.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
-      - upstream: "workspace/memory/MEMORY.md"
+      - upstream: "nanobot/templates/memory/MEMORY.md"
         ts:
           - "migration/fixtures/upstream-workspace/memory/MEMORY.md"
           - "src/onboard/templates.ts"
         state: done
         diff_type: split
+      - upstream: "nanobot/templates/__init__.py"
+        ts:
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: python_package_marker
+      - upstream: "nanobot/templates/memory/__init__.py"
+        ts:
+          - "src/onboard/templates.ts"
+        state: done
+        diff_type: python_package_marker
+    ts_only:
+      - ts: "migration/fixtures/upstream-workspace/memory/HISTORY.md"
+        diff_type: ts_extension
+        note: "History log template for two-layer memory workflow in TS onboarding"
 
   - scope: release_and_ci
     upstream_root: "repo-root"

@@ -4,7 +4,7 @@ import type { InboundMessage } from '../bus/index.js';
 /**
  * 当前支持的通道名称。
  */
-export type ChannelName = 'telegram' | 'discord' | 'feishu' | 'whatsapp' | 'dingtalk' | 'email';
+export type ChannelName = 'telegram' | 'discord' | 'feishu' | 'whatsapp' | 'mochat' | 'dingtalk' | 'slack' | 'qq' | 'email';
 
 /**
  * 各通道配置类型映射（直接对齐配置 schema）。
@@ -17,6 +17,7 @@ interface ChannelConfigBase {
 export interface TelegramChannelConfig extends ChannelConfigBase {
   token: string;
   proxy?: string | null;
+  replyToMessage: boolean;
 }
 
 export interface DiscordChannelConfig extends ChannelConfigBase {
@@ -34,11 +35,67 @@ export interface FeishuChannelConfig extends ChannelConfigBase {
 
 export interface WhatsAppChannelConfig extends ChannelConfigBase {
   bridgeUrl: string;
+  bridgeToken: string;
+}
+
+export interface MochatMentionConfig {
+  requireInGroups: boolean;
+}
+
+export interface MochatGroupRuleConfig {
+  requireMention: boolean;
+}
+
+export interface MochatChannelConfig extends ChannelConfigBase {
+  baseUrl: string;
+  socketUrl: string;
+  socketPath: string;
+  socketDisableMsgpack: boolean;
+  socketReconnectDelayMs: number;
+  socketMaxReconnectDelayMs: number;
+  socketConnectTimeoutMs: number;
+  refreshIntervalMs: number;
+  watchTimeoutMs: number;
+  watchLimit: number;
+  retryDelayMs: number;
+  maxRetryAttempts: number;
+  clawToken: string;
+  agentUserId: string;
+  sessions: string[];
+  panels: string[];
+  mention: MochatMentionConfig;
+  groups: Record<string, MochatGroupRuleConfig>;
+  replyDelayMode: string;
+  replyDelayMs: number;
 }
 
 export interface DingTalkChannelConfig extends ChannelConfigBase {
   clientId: string;
   clientSecret: string;
+}
+
+export interface SlackDmConfig {
+  enabled: boolean;
+  policy: string;
+  allowFrom: string[];
+}
+
+export interface SlackChannelConfig extends ChannelConfigBase {
+  mode: string;
+  webhookPath: string;
+  botToken: string;
+  appToken: string;
+  userTokenReadOnly: boolean;
+  replyInThread: boolean;
+  reactEmoji: string;
+  groupPolicy: string;
+  groupAllowFrom: string[];
+  dm: SlackDmConfig;
+}
+
+export interface QQChannelConfig extends ChannelConfigBase {
+  appId: string;
+  secret: string;
 }
 
 export interface EmailChannelConfig extends ChannelConfigBase {
@@ -68,7 +125,10 @@ export interface ChannelConfigMap {
   discord: DiscordChannelConfig;
   feishu: FeishuChannelConfig;
   whatsapp: WhatsAppChannelConfig;
+  mochat: MochatChannelConfig;
   dingtalk: DingTalkChannelConfig;
+  slack: SlackChannelConfig;
+  qq: QQChannelConfig;
   email: EmailChannelConfig;
 }
 
@@ -138,6 +198,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       allowFrom: [...target.allowFrom],
       token: typeof target.token === 'string' ? target.token : '',
       proxy: typeof target.proxy === 'string' || target.proxy === null ? target.proxy : undefined,
+      replyToMessage: typeof target.replyToMessage === 'boolean' ? target.replyToMessage : false,
     } as ChannelConfigMap[TName];
   }
   if (name === 'discord') {
@@ -164,6 +225,59 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       enabled: target.enabled,
       allowFrom: [...target.allowFrom],
       bridgeUrl: typeof target.bridgeUrl === 'string' ? target.bridgeUrl : '',
+      bridgeToken: typeof target.bridgeToken === 'string' ? target.bridgeToken : '',
+    } as ChannelConfigMap[TName];
+  }
+  if (name === 'mochat') {
+    return {
+      enabled: target.enabled,
+      allowFrom: [...target.allowFrom],
+      baseUrl: typeof target.baseUrl === 'string' ? target.baseUrl : 'https://mochat.io',
+      socketUrl: typeof target.socketUrl === 'string' ? target.socketUrl : '',
+      socketPath: typeof target.socketPath === 'string' ? target.socketPath : '/socket.io',
+      socketDisableMsgpack: typeof target.socketDisableMsgpack === 'boolean' ? target.socketDisableMsgpack : false,
+      socketReconnectDelayMs:
+        typeof target.socketReconnectDelayMs === 'number' ? target.socketReconnectDelayMs : 1000,
+      socketMaxReconnectDelayMs:
+        typeof target.socketMaxReconnectDelayMs === 'number' ? target.socketMaxReconnectDelayMs : 10000,
+      socketConnectTimeoutMs:
+        typeof target.socketConnectTimeoutMs === 'number' ? target.socketConnectTimeoutMs : 10000,
+      refreshIntervalMs: typeof target.refreshIntervalMs === 'number' ? target.refreshIntervalMs : 30000,
+      watchTimeoutMs: typeof target.watchTimeoutMs === 'number' ? target.watchTimeoutMs : 25000,
+      watchLimit: typeof target.watchLimit === 'number' ? target.watchLimit : 100,
+      retryDelayMs: typeof target.retryDelayMs === 'number' ? target.retryDelayMs : 500,
+      maxRetryAttempts: typeof target.maxRetryAttempts === 'number' ? target.maxRetryAttempts : 0,
+      clawToken: typeof target.clawToken === 'string' ? target.clawToken : '',
+      agentUserId: typeof target.agentUserId === 'string' ? target.agentUserId : '',
+      sessions: Array.isArray(target.sessions) ? target.sessions.filter((item) => typeof item === 'string') : [],
+      panels: Array.isArray(target.panels) ? target.panels.filter((item) => typeof item === 'string') : [],
+      mention:
+        target.mention && typeof target.mention === 'object'
+          ? {
+              requireInGroups:
+                typeof (target.mention as Record<string, unknown>).requireInGroups === 'boolean'
+                  ? (target.mention as Record<string, unknown>).requireInGroups
+                  : false,
+            }
+          : { requireInGroups: false },
+      groups:
+        target.groups && typeof target.groups === 'object' && !Array.isArray(target.groups)
+          ? Object.fromEntries(
+              Object.entries(target.groups as Record<string, unknown>).map(([groupId, value]) => [
+                groupId,
+                {
+                  requireMention:
+                    !!value &&
+                    typeof value === 'object' &&
+                    typeof (value as Record<string, unknown>).requireMention === 'boolean'
+                      ? (value as Record<string, unknown>).requireMention
+                      : false,
+                },
+              ]),
+            )
+          : {},
+      replyDelayMode: typeof target.replyDelayMode === 'string' ? target.replyDelayMode : 'non-mention',
+      replyDelayMs: typeof target.replyDelayMs === 'number' ? target.replyDelayMs : 120000,
     } as ChannelConfigMap[TName];
   }
   if (name === 'dingtalk') {
@@ -172,6 +286,53 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       allowFrom: [...target.allowFrom],
       clientId: typeof target.clientId === 'string' ? target.clientId : '',
       clientSecret: typeof target.clientSecret === 'string' ? target.clientSecret : '',
+    } as ChannelConfigMap[TName];
+  }
+  if (name === 'slack') {
+    return {
+      enabled: target.enabled,
+      allowFrom: [...target.allowFrom],
+      mode: typeof target.mode === 'string' ? target.mode : 'socket',
+      webhookPath: typeof target.webhookPath === 'string' ? target.webhookPath : '/slack/events',
+      botToken: typeof target.botToken === 'string' ? target.botToken : '',
+      appToken: typeof target.appToken === 'string' ? target.appToken : '',
+      userTokenReadOnly: typeof target.userTokenReadOnly === 'boolean' ? target.userTokenReadOnly : true,
+      replyInThread: typeof target.replyInThread === 'boolean' ? target.replyInThread : true,
+      reactEmoji: typeof target.reactEmoji === 'string' ? target.reactEmoji : 'eyes',
+      groupPolicy: typeof target.groupPolicy === 'string' ? target.groupPolicy : 'mention',
+      groupAllowFrom: Array.isArray(target.groupAllowFrom)
+        ? target.groupAllowFrom.filter((item) => typeof item === 'string')
+        : [],
+      dm:
+        target.dm && typeof target.dm === 'object'
+          ? {
+              enabled:
+                typeof (target.dm as Record<string, unknown>).enabled === 'boolean'
+                  ? (target.dm as Record<string, unknown>).enabled
+                  : true,
+              policy:
+                typeof (target.dm as Record<string, unknown>).policy === 'string'
+                  ? (target.dm as Record<string, unknown>).policy
+                  : 'open',
+              allowFrom: Array.isArray((target.dm as Record<string, unknown>).allowFrom)
+                ? ((target.dm as Record<string, unknown>).allowFrom as unknown[]).filter(
+                    (item): item is string => typeof item === 'string',
+                  )
+                : [],
+            }
+          : {
+              enabled: true,
+              policy: 'open',
+              allowFrom: [],
+            },
+    } as ChannelConfigMap[TName];
+  }
+  if (name === 'qq') {
+    return {
+      enabled: target.enabled,
+      allowFrom: [...target.allowFrom],
+      appId: typeof target.appId === 'string' ? target.appId : '',
+      secret: typeof target.secret === 'string' ? target.secret : '',
     } as ChannelConfigMap[TName];
   }
   return {

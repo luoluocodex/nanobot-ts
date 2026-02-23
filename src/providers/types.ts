@@ -4,8 +4,11 @@ import type { NanobotConfig } from '../config/schema.js';
  * Provider 配置键（显式枚举，避免被宽化为 string | number）。
  */
 export type ProviderKey =
+  | 'custom'
   | 'anthropic'
   | 'openai'
+  | 'openaiCodex'
+  | 'githubCopilot'
   | 'openrouter'
   | 'volcengine'
   | 'deepseek'
@@ -15,6 +18,8 @@ export type ProviderKey =
   | 'vllm'
   | 'gemini'
   | 'moonshot'
+  | 'minimax'
+  | 'siliconflow'
   | 'aihubmix';
 
 /**
@@ -71,6 +76,7 @@ export interface ProviderSpec {
   stripModelPrefix?: boolean;
   modelOverrides?: ProviderModelOverride[];
   envExtras?: ProviderEnvExtra[];
+  isOAuth?: boolean;
 }
 
 /**

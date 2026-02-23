@@ -35,8 +35,11 @@ describe('onboard compatibility', () => {
 
     expect(result.createdWorkspaceFiles).toContain('AGENTS.md');
     expect(result.createdWorkspaceFiles).toContain('SOUL.md');
+    expect(result.createdWorkspaceFiles).toContain('TOOLS.md');
     expect(result.createdWorkspaceFiles).toContain('USER.md');
+    expect(result.createdWorkspaceFiles).toContain('HEARTBEAT.md');
     expect(result.createdWorkspaceFiles).toContain('memory/MEMORY.md');
+    expect(result.createdWorkspaceFiles).toContain('memory/HISTORY.md');
   });
 
   test('does not overwrite existing config without --force', async () => {

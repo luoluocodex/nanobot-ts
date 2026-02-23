@@ -38,7 +38,7 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 mkdir -p "$FIXTURES_DIR"
 
 UPSTREAM_DIR="$WORK_DIR/upstream"
-git init "$UPSTREAM_DIR" >/dev/null
+git init -b main "$UPSTREAM_DIR" >/dev/null
 
 git -C "$UPSTREAM_DIR" remote add origin "$UPSTREAM_URL"
 git -C "$UPSTREAM_DIR" fetch --depth 1 origin "$UPSTREAM_REF" >/dev/null
@@ -47,7 +47,8 @@ git -C "$UPSTREAM_DIR" checkout --detach FETCH_HEAD >/dev/null
 mkdir -p "$FIXTURES_DIR/upstream-workspace"
 mkdir -p "$FIXTURES_DIR/upstream-snapshots"
 
-cp -R "$UPSTREAM_DIR/workspace/." "$FIXTURES_DIR/upstream-workspace/"
+cp -R "$UPSTREAM_DIR/nanobot/templates/." "$FIXTURES_DIR/upstream-workspace/"
+mkdir -p "$FIXTURES_DIR/upstream-workspace/memory"
 cp "$UPSTREAM_DIR/nanobot/config/schema.py" "$FIXTURES_DIR/upstream-snapshots/config-schema.py"
 cp "$UPSTREAM_DIR/nanobot/config/loader.py" "$FIXTURES_DIR/upstream-snapshots/config-loader.py"
 cp "$UPSTREAM_DIR/nanobot/cli/commands.py" "$FIXTURES_DIR/upstream-snapshots/cli-commands.py"

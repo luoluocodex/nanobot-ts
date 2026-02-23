@@ -31,6 +31,7 @@ export class AgentLoop {
   private readonly providerFactory: ProviderFactory;
   private readonly fetchImpl: typeof fetch;
   private readonly maxToolIterations: number;
+  private readonly memoryWindow: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
   private readonly subagentManager: SubagentManager;
   private readonly contextBuilder: ContextBuilder;
@@ -57,8 +58,10 @@ export class AgentLoop {
         cronStore: this.cronStore,
         shellTimeoutSec: this.config.tools.exec.timeout,
         fetchImpl: this.fetchImpl,
+        mcpServers: this.config.tools.mcpServers,
       });
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
+    this.memoryWindow = this.config.agents.defaults.memoryWindow;
     if (options.contextBuilder) {
       this.contextBuilder = options.contextBuilder;
     } else if (options.memoryStore || options.skillsLoader) {
@@ -169,7 +172,7 @@ export class AgentLoop {
     try {
       const response = await provider.chat({
         model: resolvedProvider.model,
-        messages: await this.buildConversationMessages(session.getHistory(), sessionKey),
+        messages: await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey),
         maxTokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
       });
@@ -294,7 +297,7 @@ export class AgentLoop {
     const session = await this.sessionManager.getOrCreate(sessionKey);
     session.addMessage('user', input);
 
-    const conversationMessages = await this.buildConversationMessages(session.getHistory(), sessionKey);
+    const conversationMessages = await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey);
     const toolDefinitions = this.toolRegistry.getDefinitions();
     const toolTraces: AgentToolCallTrace[] = [];
 

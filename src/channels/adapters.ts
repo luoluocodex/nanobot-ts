@@ -2,5 +2,8 @@ export { TelegramChannel } from './telegram.js';
 export { DiscordChannel } from './discord.js';
 export { FeishuChannel } from './feishu.js';
 export { WhatsAppChannel } from './whatsapp.js';
+export { MochatChannel } from './mochat.js';
 export { DingTalkChannel } from './dingtalk.js';
+export { SlackChannel } from './slack.js';
+export { QQChannel } from './qq.js';
 export { EmailChannel } from './email.js';

@@ -5,6 +5,7 @@
 
 ## 核心功能
 - 定义与上游兼容的配置 schema（camelCase）。
+- 覆盖新增配置：`channels.sendProgress/sendToolHints`、`channels.mochat/slack/qq`、`providers.custom/openaiCodex/githubCopilot`、`tools.mcpServers`。
 - 加载 `~/.nanobot/config.json` 并处理历史字段迁移。
 - 支持 `NANOBOT__...` 环境变量覆盖。
 - 统一保存为 UTF-8 + 2 空格缩进 JSON。

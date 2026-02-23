@@ -10,6 +10,9 @@ import {
   DiscordChannel,
   EmailChannel,
   FeishuChannel,
+  MochatChannel,
+  QQChannel,
+  SlackChannel,
   TelegramChannel,
   WhatsAppChannel,
 } from './adapters.js';
@@ -17,7 +20,7 @@ import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, Ch
 import { getChannelConfig } from './types.js';
 
 /**
- * 六通道管理器：统一接入 bus，并将入站消息转发到 agent。
+ * 多通道管理器：统一接入 bus，并将入站消息转发到 agent。
  */
 export class ChannelManager {
   private readonly config: NanobotConfig;
@@ -42,7 +45,10 @@ export class ChannelManager {
     this.adapters.set('discord', new DiscordChannel(getChannelConfig(this.config, 'discord')));
     this.adapters.set('feishu', new FeishuChannel(getChannelConfig(this.config, 'feishu')));
     this.adapters.set('whatsapp', new WhatsAppChannel(getChannelConfig(this.config, 'whatsapp')));
+    this.adapters.set('mochat', new MochatChannel(getChannelConfig(this.config, 'mochat')));
     this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
+    this.adapters.set('slack', new SlackChannel(getChannelConfig(this.config, 'slack')));
+    this.adapters.set('qq', new QQChannel(getChannelConfig(this.config, 'qq')));
     this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
 
     this.bus.onInbound(async (message) => {
@@ -202,10 +208,10 @@ export class ChannelManager {
   }
 
   /**
-   * 返回六通道状态摘要。
+   * 返回通道状态摘要。
    */
   getStatus(): ChannelStatus[] {
-    const names: ChannelName[] = ['telegram', 'discord', 'feishu', 'whatsapp', 'dingtalk', 'email'];
+    const names: ChannelName[] = ['telegram', 'discord', 'feishu', 'whatsapp', 'mochat', 'dingtalk', 'slack', 'qq', 'email'];
     return names.map((name) => {
       const adapter = this.adapters.get(name)!;
       return {

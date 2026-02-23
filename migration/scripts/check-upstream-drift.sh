@@ -54,7 +54,7 @@ SCOPE_PATHS=(
   "nanobot/agent"
   "nanobot/providers"
   "nanobot/channels"
-  "nanobot/tools"
+  "nanobot/templates"
   "bridge"
 )
 

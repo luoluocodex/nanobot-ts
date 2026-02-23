@@ -23,18 +23,23 @@ export class BridgeServer {
   private readonly clients = new Set<WebSocket>();
   private readonly port: number;
   private readonly authDir: string;
+  private readonly token: string | undefined;
 
-  constructor(port: number, authDir: string) {
+  constructor(port: number, authDir: string, token?: string) {
     this.port = port;
     this.authDir = authDir;
+    this.token = token && token.trim().length > 0 ? token.trim() : undefined;
   }
 
   /**
    * 启动服务并连接 WhatsApp。
    */
   async start(): Promise<void> {
-    this.wss = new WebSocketServer({ port: this.port });
-    console.log(`Bridge server listening on ws://localhost:${this.port}`);
+    this.wss = new WebSocketServer({ host: '127.0.0.1', port: this.port });
+    console.log(`Bridge server listening on ws://127.0.0.1:${this.port}`);
+    if (this.token) {
+      console.log('Bridge token authentication enabled');
+    }
 
     this.wa = new WhatsAppClient({
       authDir: this.authDir,
@@ -44,31 +49,60 @@ export class BridgeServer {
     });
 
     this.wss.on('connection', (ws) => {
-      this.clients.add(ws);
-      console.log('Bridge client connected');
+      if (!this.token) {
+        this.setupClient(ws);
+        return;
+      }
 
-      ws.on('message', async (data) => {
+      const timeout = setTimeout(() => {
+        ws.close(4001, 'auth_timeout');
+      }, 5000);
+
+      ws.once('message', (raw) => {
+        clearTimeout(timeout);
         try {
-          const cmd = JSON.parse(data.toString()) as SendCommand;
-          await this.handleCommand(cmd);
-          ws.send(JSON.stringify({ type: 'sent', to: cmd.to } as BridgeMessage));
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'unknown_error';
-          ws.send(JSON.stringify({ type: 'error', error: message } as BridgeMessage));
+          const parsed = JSON.parse(raw.toString()) as Record<string, unknown>;
+          const valid = parsed.type === 'auth' && typeof parsed.token === 'string' && parsed.token === this.token;
+          if (!valid) {
+            ws.close(4003, 'invalid_token');
+            return;
+          }
+          this.setupClient(ws);
+        } catch {
+          ws.close(4003, 'invalid_auth_payload');
         }
-      });
-
-      ws.on('close', () => {
-        this.clients.delete(ws);
-        console.log('Bridge client disconnected');
-      });
-
-      ws.on('error', () => {
-        this.clients.delete(ws);
       });
     });
 
     await this.wa.connect();
+  }
+
+  /**
+   * 初始化已通过鉴权的客户端会话。
+   */
+  private setupClient(ws: WebSocket): void {
+    this.clients.add(ws);
+    console.log('Bridge client connected');
+
+    ws.on('message', async (data) => {
+      try {
+        const cmd = JSON.parse(data.toString()) as SendCommand;
+        await this.handleCommand(cmd);
+        ws.send(JSON.stringify({ type: 'sent', to: cmd.to } as BridgeMessage));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'unknown_error';
+        ws.send(JSON.stringify({ type: 'error', error: message } as BridgeMessage));
+      }
+    });
+
+    ws.on('close', () => {
+      this.clients.delete(ws);
+      console.log('Bridge client disconnected');
+    });
+
+    ws.on('error', () => {
+      this.clients.delete(ws);
+    });
   }
 
   /**

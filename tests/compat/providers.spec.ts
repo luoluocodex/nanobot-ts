@@ -17,6 +17,30 @@ describe('provider registry compatibility', () => {
     expect(resolved?.resolvedModel).toBe('claude-sonnet-4-5');
   });
 
+  test('resolves custom provider as openai-compatible direct endpoint', () => {
+    const config = createDefaultConfig();
+    config.providers.custom.apiBase = 'http://localhost:11434/v1';
+
+    const resolved = new ProviderRegistry(config).resolve('unknown-model');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('custom');
+    expect(resolved?.providerKind).toBe('openai_compat');
+    expect(resolved?.baseURL).toBe('http://localhost:11434/v1');
+    expect(resolved?.source).toBe('local_gateway');
+  });
+
+  test('detects siliconflow as gateway by apiBase keyword', () => {
+    const config = createDefaultConfig();
+    config.providers.siliconflow.apiKey = 'sf-test-key';
+    config.providers.siliconflow.apiBase = 'https://api.siliconflow.cn/v1';
+
+    const resolved = new ProviderRegistry(config).resolve('deepseek-ai/DeepSeek-V3');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('siliconflow');
+    expect(resolved?.source).toBe('gateway_detect');
+    expect(resolved?.providerKind).toBe('openai_compat');
+  });
+
   test('resolves anthropic with native kind without requiring apiBase', () => {
     const config = createDefaultConfig();
     config.providers.anthropic.apiKey = 'anthropic-key';

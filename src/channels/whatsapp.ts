@@ -124,9 +124,19 @@ export class WhatsAppChannel extends BaseChannelAdapter<WhatsAppChannelConfig> {
       this.socket = socket;
 
       socket.on('open', () => {
+        const bridgeToken = this.config.bridgeToken.trim();
+        if (bridgeToken.length > 0) {
+          socket.send(
+            JSON.stringify({
+              type: 'auth',
+              token: bridgeToken,
+            }),
+          );
+        }
         logInfo({
           module: 'channels.whatsapp',
           action: 'bridge_connected',
+          detail: `auth=${bridgeToken.length > 0 ? 'token' : 'none'}`,
         });
       });
 

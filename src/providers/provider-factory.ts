@@ -61,11 +61,11 @@ export class ProviderFactory {
    * 构建 OpenAI-compatible 回退适配器。
    */
   createFallbackAdapter(resolved: ResolvedProvider): LLMProviderAdapter | null {
-    if (!resolved.baseURL || !resolved.apiKey) {
+    if (!resolved.baseURL) {
       logWarn({
         module: 'providers.factory',
         action: 'fallback_adapter_unavailable',
-        detail: `provider=${resolved.name} missing_base_or_key=true`,
+        detail: `provider=${resolved.name} missing_base=true`,
       });
       return null;
     }

@@ -5,7 +5,10 @@ export {
   DiscordChannel,
   FeishuChannel,
   WhatsAppChannel,
+  MochatChannel,
   DingTalkChannel,
+  SlackChannel,
+  QQChannel,
   EmailChannel,
 } from './adapters.js';
 export type {

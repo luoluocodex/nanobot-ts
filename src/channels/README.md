@@ -1,10 +1,10 @@
 # src/channels
 
 ## 目录职责
-`channels` 目录实现 Telegram/Discord/Feishu/WhatsApp/DingTalk/Email 通道接入，并统一通过 `bus` 与 `agent` 交互。
+`channels` 目录实现多通道接入，并统一通过 `bus` 与 `agent` 交互。
 
 ## 核心功能
-- 定义通道基类与六通道实现（`telegram/discord/feishu/whatsapp/dingtalk/email`）。
+- 定义通道基类与多通道实现（`telegram/discord/feishu/whatsapp/mochat/dingtalk/slack/qq/email`）。
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
 - Telegram：HTTP 发送 + long polling 入站 + 媒体下载 + 语音转写（可选 Groq）。
@@ -13,15 +13,16 @@
 - WhatsApp：bridge WebSocket 入站/出站双向链路。
 - DingTalk：Stream SDK 入站 + OpenAPI 出站。
 - Email：IMAP 轮询入站 + SMTP 出站。
+- Mochat/Slack/QQ：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
 - 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
 - 统一收敛为“收消息 -> agent -> 回消息”闭环。
 
 ## 关键类与函数
 - `ChannelManager`
 - `BaseChannelAdapter`
-- `TelegramChannel` / `DiscordChannel` / `FeishuChannel` / `WhatsAppChannel`
-- `DingTalkChannel` / `EmailChannel`
+- `TelegramChannel` / `DiscordChannel` / `FeishuChannel` / `WhatsAppChannel` / `MochatChannel`
+- `DingTalkChannel` / `SlackChannel` / `QQChannel` / `EmailChannel`
 - `getChannelConfig()`
 
 ## Keywords
-telegram, discord, feishu, whatsapp, dingtalk, email, long polling, websocket, imap, smtp, media pipeline, transcription, allowFrom, channel manager, inbound outbound
+telegram, discord, feishu, whatsapp, mochat, dingtalk, slack, qq, email, long polling, websocket, imap, smtp, media pipeline, transcription, allowFrom, channel manager, inbound outbound
