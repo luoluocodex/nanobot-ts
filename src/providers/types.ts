@@ -4,9 +4,13 @@ import type { NanobotConfig } from '../config/schema.js';
  * Provider 配置键（显式枚举，避免被宽化为 string | number）。
  */
 export type ProviderKey =
+  | 'custom'
   | 'anthropic'
   | 'openai'
+  | 'openaiCodex'
+  | 'githubCopilot'
   | 'openrouter'
+  | 'volcengine'
   | 'deepseek'
   | 'groq'
   | 'zhipu'
@@ -14,6 +18,8 @@ export type ProviderKey =
   | 'vllm'
   | 'gemini'
   | 'moonshot'
+  | 'minimax'
+  | 'siliconflow'
   | 'aihubmix';
 
 /**
@@ -21,9 +27,10 @@ export type ProviderKey =
  *
  * 说明：
  * 1. `openai_compat` 表示走 OpenAI-compatible HTTP 路径。
- * 2. 其余值表示优先走原生 SDK 适配器。
+ * 2. `volcengine` 表示走火山方舟原生直连适配器（非 OpenAI-compatible 兜底）。
+ * 3. 其余值表示优先走原生 SDK 适配器。
  */
-export type ProviderKind = 'openrouter' | 'anthropic' | 'gemini_vertex' | 'openai_compat';
+export type ProviderKind = 'openrouter' | 'anthropic' | 'gemini_vertex' | 'volcengine' | 'openai_compat';
 
 /**
  * Provider 配置条目。
@@ -69,6 +76,7 @@ export interface ProviderSpec {
   stripModelPrefix?: boolean;
   modelOverrides?: ProviderModelOverride[];
   envExtras?: ProviderEnvExtra[];
+  isOAuth?: boolean;
 }
 
 /**

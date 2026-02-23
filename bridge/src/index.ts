@@ -19,7 +19,8 @@ if (!globalThis.crypto) {
 
 const port = Number.parseInt(process.env.BRIDGE_PORT || '3001', 10);
 const authDir = process.env.AUTH_DIR || join(homedir(), '.nanobot', 'whatsapp-auth');
-const server = new BridgeServer(port, authDir);
+const token = process.env.BRIDGE_TOKEN || undefined;
+const server = new BridgeServer(port, authDir, token);
 
 async function shutdown(): Promise<void> {
   try {

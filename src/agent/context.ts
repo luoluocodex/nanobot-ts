@@ -6,6 +6,17 @@ import { MemoryStore } from './memory.js';
 import { SkillsLoader } from './skills.js';
 
 /**
+ * 会话历史项（用于重建对话上下文）。
+ */
+export interface ConversationHistoryItem {
+  role: string;
+  content: string;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: unknown[];
+}
+
+/**
  * ContextBuilder 构造参数。
  */
 export interface ContextBuilderOptions {
@@ -148,7 +159,7 @@ export class ContextBuilder {
    * @param options 可选会话信息
    */
   async buildConversationMessages(
-    history: Array<{ role: string; content: string }>,
+    history: ConversationHistoryItem[],
     options?: { channel?: string; chatId?: string; skillNames?: string[] },
   ): Promise<OpenAICompatMessage[]> {
     const messages: OpenAICompatMessage[] = [
@@ -160,10 +171,27 @@ export class ContextBuilder {
 
     for (const item of history) {
       if (item.role === 'system' || item.role === 'user' || item.role === 'assistant' || item.role === 'tool') {
-        messages.push({
+        const message: OpenAICompatMessage = {
           role: item.role,
           content: item.content,
-        });
+        };
+
+        // assistant 历史需保留 tool_calls，才能让后续 tool 结果消息通过 provider 参数校验。
+        if (item.role === 'assistant' && Array.isArray(item.tool_calls)) {
+          message.tool_calls = item.tool_calls as NonNullable<OpenAICompatMessage['tool_calls']>;
+        }
+
+        // tool 历史必须保留 tool_call_id；部分 provider 会强制要求该字段。
+        if (item.role === 'tool') {
+          if (typeof item.tool_call_id === 'string' && item.tool_call_id.trim().length > 0) {
+            message.tool_call_id = item.tool_call_id;
+          }
+          if (typeof item.name === 'string' && item.name.trim().length > 0) {
+            message.name = item.name;
+          }
+        }
+
+        messages.push(message);
       }
     }
 

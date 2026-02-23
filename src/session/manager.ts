@@ -78,11 +78,42 @@ export class Session {
    * 获取用于模型上下文的最近历史。
    *
    * @param maxMessages 最大返回条数，默认 50
-   * @returns 只包含 role/content 的精简历史，避免把内部元字段暴露给模型
+   * @returns 对话所需历史；保留 tool_call 相关字段，避免工具回合上下文断裂
    */
-  getHistory(maxMessages = 50): Array<{ role: string; content: string }> {
+  getHistory(maxMessages = 50): Array<{
+    role: string;
+    content: string;
+    name?: string;
+    tool_call_id?: string;
+    tool_calls?: unknown[];
+  }> {
     const recent = this.messages.length > maxMessages ? this.messages.slice(-maxMessages) : this.messages;
-    return recent.map((item) => ({ role: item.role, content: item.content }));
+    return recent.map((item) => {
+      const historyItem: {
+        role: string;
+        content: string;
+        name?: string;
+        tool_call_id?: string;
+        tool_calls?: unknown[];
+      } = {
+        role: item.role,
+        content: item.content,
+      };
+
+      if (typeof item.name === 'string' && item.name.trim().length > 0) {
+        historyItem.name = item.name;
+      }
+
+      if (typeof item.tool_call_id === 'string' && item.tool_call_id.trim().length > 0) {
+        historyItem.tool_call_id = item.tool_call_id;
+      }
+
+      if (Array.isArray(item.tool_calls)) {
+        historyItem.tool_calls = item.tool_calls;
+      }
+
+      return historyItem;
+    });
   }
 
   /**

@@ -4,7 +4,7 @@ import { loadConfig, saveConfig } from '../config/loader.js';
 import { type NanobotConfig } from '../config/schema.js';
 import { ensureDir, pathExists, writeUtf8File } from '../utils/fs.js';
 import { expandHomePath, resolveConfigPath, resolveWorkspacePath, type PathResolveOptions } from '../utils/paths.js';
-import { MEMORY_TEMPLATE, WORKSPACE_FILE_TEMPLATES } from './templates.js';
+import { HISTORY_TEMPLATE, MEMORY_TEMPLATE, WORKSPACE_FILE_TEMPLATES } from './templates.js';
 
 /**
  * onboard 命令参数。
@@ -74,6 +74,11 @@ export async function runOnboard(options: OnboardOptions = {}): Promise<OnboardR
   if (!(await pathExists(memoryFile))) {
     await writeUtf8File(memoryFile, MEMORY_TEMPLATE);
     createdWorkspaceFiles.push('memory/MEMORY.md');
+  }
+  const historyFile = path.join(memoryDir, 'HISTORY.md');
+  if (!(await pathExists(historyFile))) {
+    await writeUtf8File(historyFile, HISTORY_TEMPLATE);
+    createdWorkspaceFiles.push('memory/HISTORY.md');
   }
 
   return {

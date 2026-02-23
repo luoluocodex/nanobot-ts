@@ -11,7 +11,7 @@ import {
   type ToolRegistry,
 } from '../tools/index.js';
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
-import { ContextBuilder } from './context.js';
+import { ContextBuilder, type ConversationHistoryItem } from './context.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 /**
@@ -31,6 +31,7 @@ export class AgentLoop {
   private readonly providerFactory: ProviderFactory;
   private readonly fetchImpl: typeof fetch;
   private readonly maxToolIterations: number;
+  private readonly memoryWindow: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
   private readonly subagentManager: SubagentManager;
   private readonly contextBuilder: ContextBuilder;
@@ -57,8 +58,10 @@ export class AgentLoop {
         cronStore: this.cronStore,
         shellTimeoutSec: this.config.tools.exec.timeout,
         fetchImpl: this.fetchImpl,
+        mcpServers: this.config.tools.mcpServers,
       });
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
+    this.memoryWindow = this.config.agents.defaults.memoryWindow;
     if (options.contextBuilder) {
       this.contextBuilder = options.contextBuilder;
     } else if (options.memoryStore || options.skillsLoader) {
@@ -169,7 +172,7 @@ export class AgentLoop {
     try {
       const response = await provider.chat({
         model: resolvedProvider.model,
-        messages: await this.buildConversationMessages(session.getHistory(), sessionKey),
+        messages: await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey),
         maxTokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
       });
@@ -237,7 +240,7 @@ export class AgentLoop {
    * @returns 包含 system prompt 的完整上下文
    */
   private async buildConversationMessages(
-    history: Array<{ role: string; content: string }>,
+    history: ConversationHistoryItem[],
     sessionKey: string,
   ): Promise<OpenAICompatMessage[]> {
     const { channel, chatId } = parseSessionKeySafe(sessionKey);
@@ -256,6 +259,30 @@ export class AgentLoop {
   }
 
   /**
+   * 输出成功响应摘要日志，便于线上排查模型返回质量与 token 消耗。
+   */
+  private logChatResponseSummary(params: {
+    sessionKey: string;
+    chatId: string;
+    providerName: string;
+    iteration: number;
+    response: {
+      finishReason: string | null;
+      toolCalls: Array<unknown>;
+      usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
+    };
+  }): void {
+    const usage = params.response.usage;
+    logInfo({
+      module: 'agent.loop',
+      action: 'chat_response_summary',
+      sessionId: params.sessionKey,
+      chatId: params.chatId,
+      detail: `provider=${params.providerName} iteration=${params.iteration} finishReason=${params.response.finishReason ?? 'unknown'} toolCalls=${params.response.toolCalls.length} promptTokens=${usage?.promptTokens ?? -1} completionTokens=${usage?.completionTokens ?? -1} totalTokens=${usage?.totalTokens ?? -1}`,
+    });
+  }
+
+  /**
    * 处理单条文本输入并返回最终结果。
    *
    * 主循环规则：
@@ -270,7 +297,7 @@ export class AgentLoop {
     const session = await this.sessionManager.getOrCreate(sessionKey);
     session.addMessage('user', input);
 
-    const conversationMessages = await this.buildConversationMessages(session.getHistory(), sessionKey);
+    const conversationMessages = await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey);
     const toolDefinitions = this.toolRegistry.getDefinitions();
     const toolTraces: AgentToolCallTrace[] = [];
 
@@ -337,6 +364,15 @@ export class AgentLoop {
           finishReason,
         };
       }
+
+      // 每轮成功响应都记录摘要，便于运维快速定位 token 和结束原因。
+      this.logChatResponseSummary({
+        sessionKey,
+        chatId,
+        providerName: resolvedProvider.name,
+        iteration: iterations,
+        response,
+      });
 
       if (response.toolCalls.length === 0) {
         // 没有工具调用，说明模型已给出最终答案，循环结束。

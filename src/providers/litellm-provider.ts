@@ -54,9 +54,15 @@ export class LiteLLMProvider {
     const apiKey = (options.apiKey ?? '').trim();
     const apiBase = (options.apiBase ?? '').trim();
     const defaultModel = options.defaultModel ?? 'anthropic/claude-opus-4-5';
+    const directProviderName =
+      options.providerKind === 'openrouter'
+        ? 'openrouter'
+        : options.providerKind === 'volcengine'
+          ? 'volcengine'
+          : 'openai';
     this.resolvedProvider = {
-      name: options.providerKind === 'openrouter' ? 'openrouter' : 'openai',
-      logicalName: options.providerKind === 'openrouter' ? 'openrouter' : 'openai',
+      name: directProviderName,
+      logicalName: directProviderName,
       model: defaultModel,
       resolvedModel: defaultModel,
       apiKey,
@@ -66,7 +72,12 @@ export class LiteLLMProvider {
         Authorization: apiKey ? `Bearer ${apiKey}` : '',
         ...(options.extraHeaders ?? {}),
       },
-      configKey: options.providerKind === 'openrouter' ? 'openrouter' : 'openai',
+      configKey:
+        options.providerKind === 'openrouter'
+          ? 'openrouter'
+          : options.providerKind === 'volcengine'
+            ? 'volcengine'
+            : 'openai',
       source: 'fallback',
       providerKind: options.providerKind ?? 'openai_compat',
       modelOverrides: options.modelOverrides ?? {},

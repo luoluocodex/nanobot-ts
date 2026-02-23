@@ -4,6 +4,7 @@ import { ToolRegistry } from './core/registry.js';
 import type { SpawnTaskRequest, SpawnTaskResult, ToolMessageRequest } from './core/types.js';
 import { CronTool } from './impl/cron.js';
 import { FilesystemTool } from './impl/filesystem.js';
+import { registerMcpPlaceholderTools } from './impl/mcp.js';
 import { MessageTool } from './impl/message.js';
 import { ShellTool } from './impl/shell.js';
 import { SpawnTool } from './impl/spawn.js';
@@ -18,6 +19,7 @@ export function createDefaultToolRegistry(options: {
   fetchImpl?: typeof fetch;
   publishMessage?: (request: ToolMessageRequest) => Promise<void>;
   spawnTask?: (request: SpawnTaskRequest) => Promise<SpawnTaskResult>;
+  mcpServers?: Record<string, unknown>;
 }): ToolRegistry {
   const registry = new ToolRegistry();
   registry.register(new FilesystemTool());
@@ -30,5 +32,8 @@ export function createDefaultToolRegistry(options: {
     shellOptions.timeoutSec = options.shellTimeoutSec;
   }
   registry.register(new ShellTool(shellOptions));
+  for (const tool of registerMcpPlaceholderTools(options.mcpServers)) {
+    registry.register(tool);
+  }
   return registry;
 }

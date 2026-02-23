@@ -10,6 +10,7 @@
 - `shell`：白名单命令执行（超时/输出限制/元字符拦截）。
 - `message`：向当前会话或指定通道发送消息。
 - `spawn`：创建后台子任务并异步回传结果。
+- `mcp`：MCP 配置占位工具，未接入时返回显式错误。
 
 ## 关键类
 - `FilesystemTool`
@@ -18,6 +19,7 @@
 - `ShellTool`
 - `MessageTool`
 - `SpawnTool`
+- `McpPlaceholderTool`
 
 ## Keywords
-filesystem, web fetch, cron jobs, shell allowlist, message send, subagent spawn, workspace boundary
+filesystem, web fetch, cron jobs, shell allowlist, message send, subagent spawn, mcp placeholder, workspace boundary

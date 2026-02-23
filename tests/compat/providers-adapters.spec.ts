@@ -4,10 +4,39 @@ import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
 import {
   AnthropicAdapter,
   GeminiVertexAdapter,
+  OpenAICompatAdapter,
   OpenRouterAdapter,
   ProviderFactory,
+  VolcengineAdapter,
 } from '../../src/providers/index.js';
 import type { ResolvedProvider } from '../../src/providers/types.js';
+
+/**
+ * 兼容 `Headers` / 数组 / 普通对象三种 header 结构读取方式。
+ */
+function readHeaderValue(headers: HeadersInit | undefined, key: string): string {
+  if (!headers) {
+    return '';
+  }
+
+  const lowered = key.toLowerCase();
+  if (headers instanceof Headers) {
+    return headers.get(key) ?? headers.get(lowered) ?? '';
+  }
+
+  if (Array.isArray(headers)) {
+    const matched = headers.find(([headerKey]) => headerKey.toLowerCase() === lowered);
+    return matched?.[1] ?? '';
+  }
+
+  const record = headers as Record<string, string>;
+  for (const [headerKey, headerValue] of Object.entries(record)) {
+    if (headerKey.toLowerCase() === lowered) {
+      return headerValue;
+    }
+  }
+  return '';
+}
 
 function createGenerateTextResult() {
   return {
@@ -99,6 +128,67 @@ describe('provider native adapters', () => {
     expect(result.content).toContain('missing provider config');
     expect(result.content).toContain('project');
   });
+
+  test('volcengine adapter sends native request and normalizes tool calls', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'tool_calls',
+              message: {
+                content: '',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: {
+                      name: 'filesystem',
+                      arguments: '{"path":"README.md"}',
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: {
+            prompt_tokens: 15,
+            completion_tokens: 6,
+            total_tokens: 21,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new VolcengineAdapter({
+      apiKey: 'volcengine-key',
+      baseURL: 'https://ark.cn-beijing.volces.com/api/v3',
+      defaultModel: 'doubao-seed-1-8-251228',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'read README' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            parameters: { type: 'object' },
+          },
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
+    expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'authorization')).toBe('Bearer volcengine-key');
+    expect(result.finishReason).toBe('tool_calls');
+    expect(result.toolCalls[0]?.name).toBe('filesystem');
+    expect(result.toolCalls[0]?.arguments).toEqual({ path: 'README.md' });
+  });
 });
 
 describe('litellm provider fallback', () => {
@@ -159,6 +249,74 @@ describe('litellm provider fallback', () => {
     expect(generateTextMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.content).toBe('fallback-ok');
+    expect(result.finishReason).toBe('stop');
+  });
+
+  test('openai-compatible adapter retries without tools when model lacks function calling', async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          error: {
+            code: 'InvalidParameter',
+            message:
+              'the requested model does not support function calling, please switch to a different model',
+            type: 'BadRequest',
+          },
+        }),
+        { status: 400, statusText: 'Bad Request', headers: { 'content-type': 'application/json' } },
+      );
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'fallback-without-tools-ok',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: {
+            prompt_tokens: 8,
+            completion_tokens: 4,
+            total_tokens: 12,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new OpenAICompatAdapter({
+      apiKey: 'test-key',
+      baseURL: 'https://api.example.com/v1',
+      defaultModel: 'doubao-seed-1-8-250615',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await adapter.chat({
+      model: 'doubao-seed-1-8-250615',
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            parameters: { type: 'object' },
+          },
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondCallBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body ?? '{}')) as {
+      tool_choice?: string;
+      tools?: unknown[];
+    };
+    expect(secondCallBody.tool_choice).toBe('none');
+    expect(secondCallBody.tools).toBeUndefined();
+    expect(result.content).toBe('fallback-without-tools-ok');
     expect(result.finishReason).toBe('stop');
   });
 });

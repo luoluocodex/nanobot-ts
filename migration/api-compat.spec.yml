@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "cbca6297d61b71039a6b9a3b6e9090fb98b02b60"
+  baseline_ref: "b2a1d1208ed5985f9db04e4253e7546fe561fe73"
 
 compatibility:
   strict_mode: true
@@ -60,14 +60,23 @@ provider_resolve:
     - "openrouter"
     - "anthropic"
     - "gemini_vertex"
+    - "volcengine"
   fallback_transport: "openai_compatible"
   fallback_endpoint_path: "/v1/chat/completions"
   must_preserve_selection_result: true
+  native_sdk_only:
+    - "volcengine"
   required_providers:
     - "openrouter"
     - "dashscope_qwen"
     - "vllm"
     - "local_gateway"
+  optional_providers:
+    - "volcengine"
+    - "custom"
+    - "siliconflow"
+    - "openai_codex"
+    - "github_copilot"
   gemini_vertex_required_fields:
     - "project"
     - "location"
@@ -128,6 +137,10 @@ channels:
     - "whatsapp"
     - "dingtalk"
     - "email"
+  optional:
+    - "mochat"
+    - "slack"
+    - "qq"
   allow_from:
     must_be_enforced: true
   media_pipeline:
@@ -175,6 +188,8 @@ tooling:
       must_apply_command_allowlist: true
       must_apply_timeout: true
       must_limit_output_size: true
+    mcp:
+      supports_placeholder_registration: true
 
 heartbeat_runtime:
   required: true
@@ -211,7 +226,7 @@ upstream_drift:
     - "nanobot/agent"
     - "nanobot/providers"
     - "nanobot/channels"
-    - "nanobot/tools"
+    - "nanobot/templates"
     - "bridge"
   severity:
     blocking:
@@ -221,4 +236,4 @@ upstream_drift:
       - "bridge/**"
     warning:
       - "nanobot/agent/**"
-      - "nanobot/tools/**"
+      - "nanobot/templates/**"

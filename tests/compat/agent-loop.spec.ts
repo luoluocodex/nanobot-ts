@@ -201,4 +201,76 @@ describe('agent loop with tools', () => {
     const createdFile = await readFile(path.join(workspacePath, 'notes.txt'), 'utf8');
     expect(createdFile).toBe(`hello-${name}`);
   });
+
+  test('keeps historical tool_call_id when rebuilding messages from saved session', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-tool-history-'));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'dummy';
+    config.providers.openai.apiBase = 'http://localhost:9000/v1';
+    config.agents.defaults.model = 'gpt-4o-mini';
+
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        messages?: Array<{ role?: string; tool_call_id?: string }>;
+      };
+      const hasToolCallId = (body.messages ?? []).some(
+        (msg) => msg.role === 'tool' && msg.tool_call_id === 'call_legacy',
+      );
+      expect(hasToolCallId).toBe(true);
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'history-ok',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: {
+            prompt_tokens: 12,
+            completion_tokens: 6,
+            total_tokens: 18,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const sessionManager = new SessionManager(workspacePath, { homeDir });
+    const seedSession = await sessionManager.getOrCreate('cli:resume');
+    seedSession.addMessage('assistant', '', {
+      tool_calls: [
+        {
+          id: 'call_legacy',
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            arguments: '{"action":"read_file","path":"README.md"}',
+          },
+        },
+      ],
+    });
+    seedSession.addMessage('tool', '{"ok":true}', {
+      tool_call_id: 'call_legacy',
+      name: 'filesystem',
+    });
+    await sessionManager.save(seedSession);
+
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      sessionManager,
+      fetchImpl: fetchMock,
+    });
+
+    const result = await loop.processDirect('continue', 'cli:resume');
+    expect(result.finishReason).toBe('stop');
+    expect(result.content).toBe('history-ok');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

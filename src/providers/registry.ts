@@ -10,6 +10,13 @@ import type {
 
 const PROVIDER_SPECS: ProviderSpec[] = [
   {
+    name: 'custom',
+    logicalName: 'custom',
+    providerKind: 'openai_compat',
+    keywords: [],
+    defaultApiBase: 'http://localhost:8000/v1',
+  },
+  {
     name: 'openrouter',
     logicalName: 'openrouter',
     providerKind: 'openrouter',
@@ -23,7 +30,7 @@ const PROVIDER_SPECS: ProviderSpec[] = [
   },
   {
     name: 'aihubmix',
-    logicalName: 'local_gateway',
+    logicalName: 'aihubmix',
     providerKind: 'openai_compat',
     keywords: ['aihubmix'],
     isGateway: true,
@@ -31,6 +38,25 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     detectByApiBaseKeyword: 'aihubmix',
     litellmPrefix: 'openai',
     stripModelPrefix: true,
+  },
+  {
+    name: 'siliconflow',
+    logicalName: 'siliconflow',
+    providerKind: 'openai_compat',
+    keywords: ['siliconflow'],
+    isGateway: true,
+    defaultApiBase: 'https://api.siliconflow.cn/v1',
+    detectByApiBaseKeyword: 'siliconflow',
+    litellmPrefix: 'openai',
+  },
+  {
+    name: 'volcengine',
+    logicalName: 'volcengine',
+    providerKind: 'volcengine',
+    keywords: ['doubao', 'volcengine', 'ark'],
+    defaultApiBase: 'https://ark.cn-beijing.volces.com/api/v3',
+    detectByApiBaseKeyword: 'volces',
+    modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 8192 } }],
   },
   {
     name: 'dashscope',
@@ -51,16 +77,34 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     litellmPrefix: 'hosted_vllm',
   },
   {
+    name: 'anthropic',
+    logicalName: 'anthropic',
+    providerKind: 'anthropic',
+    keywords: ['claude', 'anthropic'],
+  },
+  {
     name: 'openai',
     logicalName: 'openai',
     providerKind: 'openai_compat',
     keywords: ['gpt', 'openai'],
   },
   {
-    name: 'anthropic',
-    logicalName: 'anthropic',
-    providerKind: 'anthropic',
-    keywords: ['claude', 'anthropic'],
+    name: 'openaiCodex',
+    logicalName: 'openai_codex',
+    providerKind: 'openai_compat',
+    keywords: ['openai-codex', 'codex'],
+    defaultApiBase: 'https://chatgpt.com/backend-api',
+    detectByApiBaseKeyword: 'codex',
+    isOAuth: true,
+  },
+  {
+    name: 'githubCopilot',
+    logicalName: 'github_copilot',
+    providerKind: 'openai_compat',
+    keywords: ['github_copilot', 'copilot'],
+    litellmPrefix: 'github_copilot',
+    skipPrefixes: ['github_copilot/'],
+    isOAuth: true,
   },
   {
     name: 'deepseek',
@@ -87,6 +131,14 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     modelOverrides: [{ pattern: 'kimi-k2.5', overrides: { temperature: 1.0 } }],
   },
   {
+    name: 'minimax',
+    logicalName: 'minimax',
+    providerKind: 'openai_compat',
+    keywords: ['minimax'],
+    defaultApiBase: 'https://api.minimax.chat/v1',
+    litellmPrefix: 'openai',
+  },
+  {
     name: 'zhipu',
     logicalName: 'zhipu',
     providerKind: 'openai_compat',
@@ -104,8 +156,20 @@ const PROVIDER_SPECS: ProviderSpec[] = [
   },
 ];
 
-function isConfiguredProvider(entry: ProviderConfigEntry | undefined): entry is ProviderConfigEntry {
-  return !!entry && typeof entry.apiKey === 'string' && entry.apiKey.trim().length > 0;
+function isConfiguredProvider(entry: ProviderConfigEntry | undefined, spec?: ProviderSpec): entry is ProviderConfigEntry {
+  if (!entry) {
+    return false;
+  }
+  const apiKey = typeof entry.apiKey === 'string' ? entry.apiKey.trim() : '';
+  const apiBase = typeof entry.apiBase === 'string' ? entry.apiBase.trim() : '';
+
+  if (spec?.isOAuth) {
+    return apiKey.length > 0 || apiBase.length > 0;
+  }
+  if (spec?.name === 'custom') {
+    return apiKey.length > 0 || apiBase.length > 0;
+  }
+  return apiKey.length > 0;
 }
 
 function isLocalGatewayBase(apiBase: string | null | undefined): boolean {
@@ -132,8 +196,10 @@ function normalizeBaseURL(baseURL: string | undefined): string | undefined {
 function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${entry.apiKey}`,
   };
+  if (typeof entry.apiKey === 'string' && entry.apiKey.trim().length > 0) {
+    headers.Authorization = `Bearer ${entry.apiKey}`;
+  }
   if (entry.extraHeaders && typeof entry.extraHeaders === 'object') {
     Object.assign(headers, entry.extraHeaders);
   }
@@ -141,8 +207,7 @@ function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
 }
 
 function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
-  const entry = config.providers[key] as ProviderConfigEntry | undefined;
-  return entry;
+  return config.providers[key] as ProviderConfigEntry | undefined;
 }
 
 function normalizeModelForKind(spec: ProviderSpec, model: string): string {
@@ -270,7 +335,7 @@ export class ProviderRegistry {
       }
 
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry)) {
+      if (!isConfiguredProvider(entry, spec)) {
         continue;
       }
 
@@ -291,7 +356,7 @@ export class ProviderRegistry {
   private resolveLocalGateway(model: string): ResolvedProvider | null {
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry)) {
+      if (!isConfiguredProvider(entry, spec)) {
         continue;
       }
       if (!isLocalGatewayBase(entry.apiBase)) {
@@ -308,7 +373,10 @@ export class ProviderRegistry {
     const lower = model.toLowerCase();
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry)) {
+      if (!isConfiguredProvider(entry, spec)) {
+        continue;
+      }
+      if (spec.keywords.length === 0) {
         continue;
       }
       if (!spec.keywords.some((keyword) => lower.includes(keyword))) {
@@ -321,7 +389,18 @@ export class ProviderRegistry {
   }
 
   private resolveFallback(model: string): ResolvedProvider | null {
-    const priority: ProviderKey[] = ['openrouter', 'dashscope', 'vllm', 'openai', 'anthropic', 'gemini'];
+    const priority: ProviderKey[] = [
+      'openrouter',
+      'aihubmix',
+      'siliconflow',
+      'dashscope',
+      'vllm',
+      'volcengine',
+      'custom',
+      'openai',
+      'anthropic',
+      'gemini',
+    ];
 
     for (const key of priority) {
       const spec = PROVIDER_SPECS.find((item) => item.name === key);
@@ -330,7 +409,7 @@ export class ProviderRegistry {
       }
 
       const entry = getProviderEntry(this.config, key);
-      if (!isConfiguredProvider(entry)) {
+      if (!isConfiguredProvider(entry, spec)) {
         continue;
       }
 
@@ -339,7 +418,7 @@ export class ProviderRegistry {
 
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry)) {
+      if (!isConfiguredProvider(entry, spec)) {
         continue;
       }
       return this.toResolvedProvider(spec, entry, model, 'fallback');

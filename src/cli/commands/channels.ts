@@ -15,7 +15,10 @@ function parseChannelName(name: string): ChannelName | null {
     name === 'discord' ||
     name === 'feishu' ||
     name === 'whatsapp' ||
+    name === 'mochat' ||
     name === 'dingtalk' ||
+    name === 'slack' ||
+    name === 'qq' ||
     name === 'email'
   ) {
     return name;
@@ -57,7 +60,7 @@ export function registerChannelsCommand(program: Command): void {
   channels
     .command('simulate')
     .description('Simulate one inbound message for a channel and print outbound result')
-    .requiredOption('--channel <name>', 'Channel name: telegram|discord|feishu|whatsapp|dingtalk|email')
+    .requiredOption('--channel <name>', 'Channel name: telegram|discord|feishu|whatsapp|mochat|dingtalk|slack|qq|email')
     .requiredOption('--from <id>', 'Sender id')
     .requiredOption('--chat <id>', 'Chat id')
     .requiredOption('--text <content>', 'Message text')
@@ -70,7 +73,7 @@ export function registerChannelsCommand(program: Command): void {
 
       const channel = parseChannelName(options.channel);
       if (!channel) {
-        console.log('Unsupported channel. Use telegram|discord|feishu|whatsapp|dingtalk|email.');
+        console.log('Unsupported channel. Use telegram|discord|feishu|whatsapp|mochat|dingtalk|slack|qq|email.');
         return;
       }
 

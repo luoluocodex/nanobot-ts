@@ -8,11 +8,22 @@ describe('config compatibility', () => {
 
     expect(config.agents.defaults.workspace).toBe('~/.nanobot/workspace');
     expect(config.agents.defaults.model).toBe('anthropic/claude-opus-4-5');
+    expect(config.agents.defaults.temperature).toBe(0.1);
+    expect(config.agents.defaults.maxToolIterations).toBe(40);
+    expect(config.agents.defaults.memoryWindow).toBe(100);
     expect(config.tools.restrictToWorkspace).toBe(false);
+    expect(config.tools.mcpServers).toEqual({});
     expect(config.gateway.port).toBe(18790);
+    expect(config.providers.custom.apiKey).toBe('');
     expect(config.providers.openrouter.apiKey).toBe('');
+    expect(config.providers.volcengine.apiKey).toBe('');
+    expect(config.providers.openaiCodex.apiKey).toBe('');
     expect(config.providers.gemini.location).toBe('us-central1');
+    expect(config.channels.sendProgress).toBe(true);
+    expect(config.channels.sendToolHints).toBe(false);
     expect(config.channels.telegram.allowFrom).toEqual([]);
+    expect(config.channels.telegram.replyToMessage).toBe(false);
+    expect(config.channels.whatsapp.bridgeToken).toBe('');
   });
 
   test('parser keeps unknown fields for forward compatibility', () => {

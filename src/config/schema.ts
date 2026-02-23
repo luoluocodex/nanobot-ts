@@ -20,13 +20,45 @@ const ChannelBasicSchema = z
   })
   .passthrough();
 
+const MochatMentionConfigSchema = z
+  .object({
+    requireInGroups: z.boolean().default(false),
+  })
+  .passthrough();
+
+const MochatGroupRuleSchema = z
+  .object({
+    requireMention: z.boolean().default(false),
+  })
+  .passthrough();
+
+const SlackDmConfigSchema = z
+  .object({
+    enabled: z.boolean().default(true),
+    policy: z.string().default('open'),
+    allowFrom: z.array(z.string()).default([]),
+  })
+  .passthrough();
+
+const McpServerConfigSchema = z
+  .object({
+    command: z.string().default(''),
+    args: z.array(z.string()).default([]),
+    env: z.record(z.string()).default({}),
+    url: z.string().default(''),
+    headers: z.record(z.string()).default({}),
+    toolTimeout: z.number().int().default(30),
+  })
+  .passthrough();
+
 const AgentsDefaultsSchema = z
   .object({
     workspace: z.string().default('~/.nanobot/workspace'),
     model: z.string().default('anthropic/claude-opus-4-5'),
     maxTokens: z.number().int().default(8192),
-    temperature: z.number().default(0.7),
-    maxToolIterations: z.number().int().default(20),
+    temperature: z.number().default(0.1),
+    maxToolIterations: z.number().int().default(40),
+    memoryWindow: z.number().int().default(100),
   })
   .passthrough();
 
@@ -40,12 +72,16 @@ const NanobotConfigSchema = z
       .default({}),
     channels: z
       .object({
+        sendProgress: z.boolean().default(true),
+        sendToolHints: z.boolean().default(false),
         whatsapp: ChannelBasicSchema.extend({
           bridgeUrl: z.string().default('ws://localhost:3001'),
+          bridgeToken: z.string().default(''),
         }).default({}),
         telegram: ChannelBasicSchema.extend({
           token: z.string().default(''),
           proxy: z.string().nullable().optional(),
+          replyToMessage: z.boolean().default(false),
         }).default({}),
         discord: ChannelBasicSchema.extend({
           token: z.string().default(''),
@@ -58,9 +94,47 @@ const NanobotConfigSchema = z
           encryptKey: z.string().default(''),
           verificationToken: z.string().default(''),
         }).default({}),
+        mochat: ChannelBasicSchema.extend({
+          baseUrl: z.string().default('https://mochat.io'),
+          socketUrl: z.string().default(''),
+          socketPath: z.string().default('/socket.io'),
+          socketDisableMsgpack: z.boolean().default(false),
+          socketReconnectDelayMs: z.number().int().default(1000),
+          socketMaxReconnectDelayMs: z.number().int().default(10000),
+          socketConnectTimeoutMs: z.number().int().default(10000),
+          refreshIntervalMs: z.number().int().default(30000),
+          watchTimeoutMs: z.number().int().default(25000),
+          watchLimit: z.number().int().default(100),
+          retryDelayMs: z.number().int().default(500),
+          maxRetryAttempts: z.number().int().default(0),
+          clawToken: z.string().default(''),
+          agentUserId: z.string().default(''),
+          sessions: z.array(z.string()).default([]),
+          panels: z.array(z.string()).default([]),
+          mention: MochatMentionConfigSchema.default({}),
+          groups: z.record(MochatGroupRuleSchema).default({}),
+          replyDelayMode: z.string().default('non-mention'),
+          replyDelayMs: z.number().int().default(120000),
+        }).default({}),
         dingtalk: ChannelBasicSchema.extend({
           clientId: z.string().default(''),
           clientSecret: z.string().default(''),
+        }).default({}),
+        slack: ChannelBasicSchema.extend({
+          mode: z.string().default('socket'),
+          webhookPath: z.string().default('/slack/events'),
+          botToken: z.string().default(''),
+          appToken: z.string().default(''),
+          userTokenReadOnly: z.boolean().default(true),
+          replyInThread: z.boolean().default(true),
+          reactEmoji: z.string().default('eyes'),
+          groupPolicy: z.string().default('mention'),
+          groupAllowFrom: z.array(z.string()).default([]),
+          dm: SlackDmConfigSchema.default({}),
+        }).default({}),
+        qq: ChannelBasicSchema.extend({
+          appId: z.string().default(''),
+          secret: z.string().default(''),
         }).default({}),
         email: ChannelBasicSchema.extend({
           consentGranted: z.boolean().default(false),
@@ -88,9 +162,11 @@ const NanobotConfigSchema = z
       .default({}),
     providers: z
       .object({
+        custom: ProviderConfigSchema.default({}),
         anthropic: ProviderConfigSchema.default({}),
         openai: ProviderConfigSchema.default({}),
         openrouter: ProviderConfigSchema.default({}),
+        volcengine: ProviderConfigSchema.default({}),
         deepseek: ProviderConfigSchema.default({}),
         groq: ProviderConfigSchema.default({}),
         zhipu: ProviderConfigSchema.default({}),
@@ -98,7 +174,11 @@ const NanobotConfigSchema = z
         vllm: ProviderConfigSchema.default({}),
         gemini: GeminiProviderConfigSchema.default({}),
         moonshot: ProviderConfigSchema.default({}),
+        minimax: ProviderConfigSchema.default({}),
         aihubmix: ProviderConfigSchema.default({}),
+        siliconflow: ProviderConfigSchema.default({}),
+        openaiCodex: ProviderConfigSchema.default({}),
+        githubCopilot: ProviderConfigSchema.default({}),
       })
       .passthrough()
       .default({}),
@@ -130,6 +210,7 @@ const NanobotConfigSchema = z
           .passthrough()
           .default({}),
         restrictToWorkspace: z.boolean().default(false),
+        mcpServers: z.record(McpServerConfigSchema).default({}),
       })
       .passthrough()
       .default({}),

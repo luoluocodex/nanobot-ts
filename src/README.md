@@ -11,7 +11,7 @@
 - 提供 Provider 原生优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底的解析与调用能力。
 - 提供 AgentLoop + Tools（含 `message/spawn`）执行闭环。
 - 提供内置技能目录与技能文档加载基础能力（`src/skills`）。
-- 提供六通道接入与统一消息总线闭环。
+- 提供多通道接入与统一消息总线闭环。
 - 提供 gateway WebSocket 事件桥接与心跳/错误事件协议。
 - 提供 heartbeat runtime 周期唤醒与任务检查。
 
@@ -22,7 +22,7 @@
 - `agent/`：AgentLoop 与工具调用闭环。
 - `skills/`：内置技能文档与辅助脚本。
 - `tools/`：工具注册与实现。
-- `channels/`：六通道适配器与管理器。
+- `channels/`：多通道适配器与管理器。
 - `bus/`：统一消息协议与事件总线。
 - `gateway/`：WebSocket 网关事件桥接实现。
 - `session/`：会话 JSONL 持久化。

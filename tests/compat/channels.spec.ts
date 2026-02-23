@@ -10,7 +10,10 @@ describe('channels integration (phase4)', () => {
     config.channels.discord.enabled = true;
     config.channels.feishu.enabled = true;
     config.channels.whatsapp.enabled = true;
+    config.channels.mochat.enabled = true;
     config.channels.dingtalk.enabled = true;
+    config.channels.slack.enabled = true;
+    config.channels.qq.enabled = true;
     config.channels.email.enabled = true;
 
     const calls: Array<{ input: string; sessionKey: string }> = [];
@@ -28,22 +31,31 @@ describe('channels integration (phase4)', () => {
     await manager.handleInbound('discord', { senderId: 'u2', chatId: 'c2', content: 'hi dc' });
     await manager.handleInbound('feishu', { senderId: 'u3', chatId: 'c3', content: 'hi fs' });
     await manager.handleInbound('whatsapp', { senderId: 'u4', chatId: 'c4', content: 'hi wa' });
-    await manager.handleInbound('dingtalk', { senderId: 'u5', chatId: 'c5', content: 'hi dt' });
-    await manager.handleInbound('email', { senderId: 'u6', chatId: 'c6', content: 'hi mail' });
+    await manager.handleInbound('mochat', { senderId: 'u5', chatId: 'c5', content: 'hi mochat' });
+    await manager.handleInbound('dingtalk', { senderId: 'u6', chatId: 'c6', content: 'hi dt' });
+    await manager.handleInbound('slack', { senderId: 'u7', chatId: 'c7', content: 'hi slack' });
+    await manager.handleInbound('qq', { senderId: 'u8', chatId: 'c8', content: 'hi qq' });
+    await manager.handleInbound('email', { senderId: 'u9', chatId: 'c9', content: 'hi mail' });
 
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(9);
     expect(calls[0]?.sessionKey).toBe('telegram:c1');
     expect(calls[1]?.sessionKey).toBe('discord:c2');
     expect(calls[2]?.sessionKey).toBe('feishu:c3');
     expect(calls[3]?.sessionKey).toBe('whatsapp:c4');
-    expect(calls[4]?.sessionKey).toBe('dingtalk:c5');
-    expect(calls[5]?.sessionKey).toBe('email:c6');
+    expect(calls[4]?.sessionKey).toBe('mochat:c5');
+    expect(calls[5]?.sessionKey).toBe('dingtalk:c6');
+    expect(calls[6]?.sessionKey).toBe('slack:c7');
+    expect(calls[7]?.sessionKey).toBe('qq:c8');
+    expect(calls[8]?.sessionKey).toBe('email:c9');
 
     expect(manager.getSentMessages('telegram')[0]?.content).toBe('echo:hi tg');
     expect(manager.getSentMessages('discord')[0]?.content).toBe('echo:hi dc');
     expect(manager.getSentMessages('feishu')[0]?.content).toBe('echo:hi fs');
     expect(manager.getSentMessages('whatsapp')[0]?.content).toBe('echo:hi wa');
+    expect(manager.getSentMessages('mochat')[0]?.content).toBe('echo:hi mochat');
     expect(manager.getSentMessages('dingtalk')[0]?.content).toBe('echo:hi dt');
+    expect(manager.getSentMessages('slack')[0]?.content).toBe('echo:hi slack');
+    expect(manager.getSentMessages('qq')[0]?.content).toBe('echo:hi qq');
     expect(manager.getSentMessages('email')[0]?.content).toBe('echo:hi mail');
   });
 

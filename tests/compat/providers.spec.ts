@@ -17,6 +17,30 @@ describe('provider registry compatibility', () => {
     expect(resolved?.resolvedModel).toBe('claude-sonnet-4-5');
   });
 
+  test('resolves custom provider as openai-compatible direct endpoint', () => {
+    const config = createDefaultConfig();
+    config.providers.custom.apiBase = 'http://localhost:11434/v1';
+
+    const resolved = new ProviderRegistry(config).resolve('unknown-model');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('custom');
+    expect(resolved?.providerKind).toBe('openai_compat');
+    expect(resolved?.baseURL).toBe('http://localhost:11434/v1');
+    expect(resolved?.source).toBe('local_gateway');
+  });
+
+  test('detects siliconflow as gateway by apiBase keyword', () => {
+    const config = createDefaultConfig();
+    config.providers.siliconflow.apiKey = 'sf-test-key';
+    config.providers.siliconflow.apiBase = 'https://api.siliconflow.cn/v1';
+
+    const resolved = new ProviderRegistry(config).resolve('deepseek-ai/DeepSeek-V3');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('siliconflow');
+    expect(resolved?.source).toBe('gateway_detect');
+    expect(resolved?.providerKind).toBe('openai_compat');
+  });
+
   test('resolves anthropic with native kind without requiring apiBase', () => {
     const config = createDefaultConfig();
     config.providers.anthropic.apiKey = 'anthropic-key';
@@ -56,6 +80,21 @@ describe('provider registry compatibility', () => {
     expect(resolved?.source).toBe('model_match');
   });
 
+  test('resolves doubao model to volcengine provider with ark default api base', () => {
+    const config = createDefaultConfig();
+    config.providers.volcengine.apiKey = 'volcengine-key';
+
+    const resolved = new ProviderRegistry(config).resolve('doubao-seed-1-8-251228');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('volcengine');
+    expect(resolved?.logicalName).toBe('volcengine');
+    expect(resolved?.baseURL).toBe('https://ark.cn-beijing.volces.com/api/v3');
+    expect(resolved?.resolvedModel).toBe('doubao-seed-1-8-251228');
+    expect(resolved?.source).toBe('model_match');
+    expect(resolved?.providerKind).toBe('volcengine');
+    expect(resolved?.modelOverrides?.max_tokens).toBe(8192);
+  });
+
   test('detects local gateway by local apiBase', () => {
     const config = createDefaultConfig();
     config.providers.openai.apiKey = 'dummy-key';
@@ -81,6 +120,17 @@ describe('provider registry compatibility', () => {
     expect(resolved?.logicalName).toBe('vllm');
     expect(resolved?.source).toBe('fallback');
     expect(resolved?.providerKind).toBe('openai_compat');
+  });
+
+  test('fallback prefers volcengine when model does not match any keyword', () => {
+    const config = createDefaultConfig();
+    config.providers.deepseek.apiKey = 'deepseek-key';
+    config.providers.volcengine.apiKey = 'volcengine-key';
+
+    const resolved = new ProviderRegistry(config).resolve('unknown-model');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('volcengine');
+    expect(resolved?.source).toBe('fallback');
   });
 });
 

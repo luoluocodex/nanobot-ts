@@ -8,7 +8,7 @@
 - 提供 `onboard/agent/gateway/channels/cron/status` 命令入口。
 - `agent` 命令接入 AgentLoop 和工具闭环执行。
 - `gateway` 命令启动 WebSocket 网关，并接入 cron/heartbeat 运行时。
-- `channels` 命令接入六通道状态与模拟入站流程。
+- `channels` 命令接入多通道状态与模拟入站流程（含 `mochat/slack/qq`）。
 - `cron` 命令组提供 `list/add/remove/enable/run` 调度管理。
 
 ## 关键文件
