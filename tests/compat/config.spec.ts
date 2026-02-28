@@ -8,12 +8,16 @@ describe('config compatibility', () => {
 
     expect(config.agents.defaults.workspace).toBe('~/.nanobot/workspace');
     expect(config.agents.defaults.model).toBe('anthropic/claude-opus-4-5');
+    expect(config.agents.defaults.provider).toBe('auto');
     expect(config.agents.defaults.temperature).toBe(0.1);
     expect(config.agents.defaults.maxToolIterations).toBe(40);
     expect(config.agents.defaults.memoryWindow).toBe(100);
     expect(config.tools.restrictToWorkspace).toBe(false);
+    expect(config.tools.exec.pathAppend).toBe('');
     expect(config.tools.mcpServers).toEqual({});
     expect(config.gateway.port).toBe(18790);
+    expect(config.gateway.heartbeat.enabled).toBe(true);
+    expect(config.gateway.heartbeat.intervalS).toBe(30 * 60);
     expect(config.providers.custom.apiKey).toBe('');
     expect(config.providers.openrouter.apiKey).toBe('');
     expect(config.providers.volcengine.apiKey).toBe('');
@@ -21,9 +25,12 @@ describe('config compatibility', () => {
     expect(config.providers.gemini.location).toBe('us-central1');
     expect(config.channels.sendProgress).toBe(true);
     expect(config.channels.sendToolHints).toBe(false);
+    expect(config.channels.feishu.reactEmoji).toBe('THUMBSUP');
     expect(config.channels.telegram.allowFrom).toEqual([]);
     expect(config.channels.telegram.replyToMessage).toBe(false);
     expect(config.channels.whatsapp.bridgeToken).toBe('');
+    expect(config.channels.matrix.homeserver).toBe('https://matrix.org');
+    expect(config.channels.matrix.e2eeEnabled).toBe(true);
   });
 
   test('parser keeps unknown fields for forward compatibility', () => {

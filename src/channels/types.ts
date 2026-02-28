@@ -4,7 +4,17 @@ import type { InboundMessage } from '../bus/index.js';
 /**
  * 当前支持的通道名称。
  */
-export type ChannelName = 'telegram' | 'discord' | 'feishu' | 'whatsapp' | 'mochat' | 'dingtalk' | 'slack' | 'qq' | 'email';
+export type ChannelName =
+  | 'telegram'
+  | 'discord'
+  | 'feishu'
+  | 'whatsapp'
+  | 'mochat'
+  | 'dingtalk'
+  | 'slack'
+  | 'qq'
+  | 'matrix'
+  | 'email';
 
 /**
  * 各通道配置类型映射（直接对齐配置 schema）。
@@ -31,6 +41,7 @@ export interface FeishuChannelConfig extends ChannelConfigBase {
   appSecret: string;
   encryptKey: string;
   verificationToken: string;
+  reactEmoji: string;
 }
 
 export interface WhatsAppChannelConfig extends ChannelConfigBase {
@@ -98,6 +109,19 @@ export interface QQChannelConfig extends ChannelConfigBase {
   secret: string;
 }
 
+export interface MatrixChannelConfig extends ChannelConfigBase {
+  homeserver: string;
+  accessToken: string;
+  userId: string;
+  deviceId: string;
+  e2eeEnabled: boolean;
+  syncStopGraceSeconds: number;
+  maxMediaBytes: number;
+  groupPolicy: 'open' | 'mention' | 'allowlist';
+  groupAllowFrom: string[];
+  allowRoomMentions: boolean;
+}
+
 export interface EmailChannelConfig extends ChannelConfigBase {
   consentGranted: boolean;
   imapHost: string;
@@ -129,6 +153,7 @@ export interface ChannelConfigMap {
   dingtalk: DingTalkChannelConfig;
   slack: SlackChannelConfig;
   qq: QQChannelConfig;
+  matrix: MatrixChannelConfig;
   email: EmailChannelConfig;
 }
 
@@ -173,7 +198,13 @@ export interface ChannelRuntimeContext {
  * 通过最小接口解耦 AgentLoop 与 ChannelManager。
  */
 export interface ChannelAgentProcessor {
-  processDirect(input: string, sessionKey: string): Promise<{ content: string }>;
+  processDirect(
+    input: string,
+    sessionKey: string,
+  ): Promise<{
+    content: string;
+    suppressOutbound?: boolean;
+  }>;
 }
 
 /**
@@ -218,6 +249,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       appSecret: typeof target.appSecret === 'string' ? target.appSecret : '',
       encryptKey: typeof target.encryptKey === 'string' ? target.encryptKey : '',
       verificationToken: typeof target.verificationToken === 'string' ? target.verificationToken : '',
+      reactEmoji: typeof target.reactEmoji === 'string' ? target.reactEmoji : 'THUMBSUP',
     } as ChannelConfigMap[TName];
   }
   if (name === 'whatsapp') {
@@ -333,6 +365,25 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       allowFrom: [...target.allowFrom],
       appId: typeof target.appId === 'string' ? target.appId : '',
       secret: typeof target.secret === 'string' ? target.secret : '',
+    } as ChannelConfigMap[TName];
+  }
+  if (name === 'matrix') {
+    return {
+      enabled: target.enabled,
+      allowFrom: [...target.allowFrom],
+      homeserver: typeof target.homeserver === 'string' ? target.homeserver : 'https://matrix.org',
+      accessToken: typeof target.accessToken === 'string' ? target.accessToken : '',
+      userId: typeof target.userId === 'string' ? target.userId : '',
+      deviceId: typeof target.deviceId === 'string' ? target.deviceId : '',
+      e2eeEnabled: typeof target.e2eeEnabled === 'boolean' ? target.e2eeEnabled : true,
+      syncStopGraceSeconds: typeof target.syncStopGraceSeconds === 'number' ? target.syncStopGraceSeconds : 2,
+      maxMediaBytes: typeof target.maxMediaBytes === 'number' ? target.maxMediaBytes : 20 * 1024 * 1024,
+      groupPolicy:
+        target.groupPolicy === 'mention' || target.groupPolicy === 'allowlist' ? target.groupPolicy : 'open',
+      groupAllowFrom: Array.isArray(target.groupAllowFrom)
+        ? target.groupAllowFrom.filter((item) => typeof item === 'string')
+        : [],
+      allowRoomMentions: typeof target.allowRoomMentions === 'boolean' ? target.allowRoomMentions : false,
     } as ChannelConfigMap[TName];
   }
   return {

@@ -1,5 +1,6 @@
 import { generateText, jsonSchema, tool, type ModelMessage, type ToolSet } from 'ai';
 
+import { normalizeToolCallId } from '../tool-call-id.js';
 import type {
   LLMChatParams,
   LLMProviderAdapter,
@@ -182,7 +183,8 @@ export abstract class BaseProviderAdapter implements LLMProviderAdapter {
       content: response.text,
       finishReason: this.normalizeFinishReason(response.finishReason),
       toolCalls: response.toolCalls.map((item, index) => {
-        const id = item.toolCallId || `tool_call_${index + 1}`;
+        const fallbackId = `call${index + 1}`;
+        const id = normalizeToolCallId(item.toolCallId ?? fallbackId);
         const input = this.normalizeToolInput(item.input);
         return {
           id,

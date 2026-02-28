@@ -57,6 +57,7 @@ export class AgentLoop {
       createDefaultToolRegistry({
         cronStore: this.cronStore,
         shellTimeoutSec: this.config.tools.exec.timeout,
+        shellPathAppend: this.config.tools.exec.pathAppend,
         fetchImpl: this.fetchImpl,
         mcpServers: this.config.tools.mcpServers,
       });
@@ -304,6 +305,7 @@ export class AgentLoop {
     let iterations = 0;
     let finalContent = '';
     let finishReason = 'stop';
+    let suppressOutbound = false;
 
     while (iterations < this.maxToolIterations) {
       const resolvedProvider = this.providerRegistry.resolve(this.config.agents.defaults.model);
@@ -320,6 +322,7 @@ export class AgentLoop {
           provider: null,
           toolCalls: toolTraces,
           finishReason,
+          suppressOutbound: false,
         };
       }
 
@@ -362,6 +365,7 @@ export class AgentLoop {
           provider: resolvedProvider,
           toolCalls: toolTraces,
           finishReason,
+          suppressOutbound: false,
         };
       }
 
@@ -390,6 +394,7 @@ export class AgentLoop {
           provider: resolvedProvider,
           toolCalls: toolTraces,
           finishReason,
+          suppressOutbound,
         };
       }
 
@@ -453,6 +458,14 @@ export class AgentLoop {
         }
 
         const toolContent = JSON.stringify(toolResult);
+        if (
+          toolCall.name === 'message' &&
+          toolResult.ok &&
+          toolResult.data?.suppressUserResponse === true
+        ) {
+          // message 工具已直接回包到当前会话时，抑制本轮最终文本回包，避免重复消息。
+          suppressOutbound = true;
+        }
         // 工具结果同时写入 session 与当前对话上下文，保持一致性。
         session.addMessage('tool', toolContent, {
           tool_name: toolCall.name,
@@ -489,6 +502,7 @@ export class AgentLoop {
       provider: this.providerRegistry.resolve(this.config.agents.defaults.model),
       toolCalls: toolTraces,
       finishReason,
+      suppressOutbound: false,
     };
   }
 }

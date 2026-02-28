@@ -14,6 +14,7 @@ describe('channels integration (phase4)', () => {
     config.channels.dingtalk.enabled = true;
     config.channels.slack.enabled = true;
     config.channels.qq.enabled = true;
+    config.channels.matrix.enabled = true;
     config.channels.email.enabled = true;
 
     const calls: Array<{ input: string; sessionKey: string }> = [];
@@ -35,9 +36,10 @@ describe('channels integration (phase4)', () => {
     await manager.handleInbound('dingtalk', { senderId: 'u6', chatId: 'c6', content: 'hi dt' });
     await manager.handleInbound('slack', { senderId: 'u7', chatId: 'c7', content: 'hi slack' });
     await manager.handleInbound('qq', { senderId: 'u8', chatId: 'c8', content: 'hi qq' });
-    await manager.handleInbound('email', { senderId: 'u9', chatId: 'c9', content: 'hi mail' });
+    await manager.handleInbound('matrix', { senderId: 'u9', chatId: 'c9', content: 'hi matrix' });
+    await manager.handleInbound('email', { senderId: 'u10', chatId: 'c10', content: 'hi mail' });
 
-    expect(calls).toHaveLength(9);
+    expect(calls).toHaveLength(10);
     expect(calls[0]?.sessionKey).toBe('telegram:c1');
     expect(calls[1]?.sessionKey).toBe('discord:c2');
     expect(calls[2]?.sessionKey).toBe('feishu:c3');
@@ -46,7 +48,8 @@ describe('channels integration (phase4)', () => {
     expect(calls[5]?.sessionKey).toBe('dingtalk:c6');
     expect(calls[6]?.sessionKey).toBe('slack:c7');
     expect(calls[7]?.sessionKey).toBe('qq:c8');
-    expect(calls[8]?.sessionKey).toBe('email:c9');
+    expect(calls[8]?.sessionKey).toBe('matrix:c9');
+    expect(calls[9]?.sessionKey).toBe('email:c10');
 
     expect(manager.getSentMessages('telegram')[0]?.content).toBe('echo:hi tg');
     expect(manager.getSentMessages('discord')[0]?.content).toBe('echo:hi dc');
@@ -56,6 +59,7 @@ describe('channels integration (phase4)', () => {
     expect(manager.getSentMessages('dingtalk')[0]?.content).toBe('echo:hi dt');
     expect(manager.getSentMessages('slack')[0]?.content).toBe('echo:hi slack');
     expect(manager.getSentMessages('qq')[0]?.content).toBe('echo:hi qq');
+    expect(manager.getSentMessages('matrix')[0]?.content).toBe('echo:hi matrix');
     expect(manager.getSentMessages('email')[0]?.content).toBe('echo:hi mail');
   });
 
@@ -112,6 +116,29 @@ describe('channels integration (phase4)', () => {
     await manager.handleInbound('discord', { senderId: 'u2', chatId: 'chatA', content: 'c' });
 
     expect(sessionKeys).toEqual(['telegram:chatA', 'telegram:chatB', 'discord:chatA']);
+  });
+
+  test('skips final outbound when agent marks suppressOutbound', async () => {
+    const config = createDefaultConfig();
+    config.channels.telegram.enabled = true;
+
+    const manager = new ChannelManager({
+      config,
+      agentProcessor: {
+        async processDirect() {
+          return { content: 'already sent by tool', suppressOutbound: true };
+        },
+      },
+    });
+
+    const accepted = await manager.handleInbound('telegram', {
+      senderId: 'u1',
+      chatId: 'chat-suppress',
+      content: 'notify user',
+    });
+
+    expect(accepted.accepted).toBe(true);
+    expect(manager.getSentMessages('telegram')).toHaveLength(0);
   });
 
   test('telegram media payload is normalized into content lines', async () => {

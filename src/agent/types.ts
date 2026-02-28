@@ -47,4 +47,5 @@ export interface AgentLoopResult {
   provider: ResolvedProvider | null;
   toolCalls: AgentToolCallTrace[];
   finishReason: string;
+  suppressOutbound?: boolean;
 }

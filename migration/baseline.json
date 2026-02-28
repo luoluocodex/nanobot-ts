@@ -2,8 +2,8 @@
   "upstream": {
     "repo": "HKUDS/nanobot",
     "ref_type": "commit",
-    "ref": "b2a1d1208ed5985f9db04e4253e7546fe561fe73",
-    "captured_at": "2026-02-23"
+    "ref": "a4d95fd064aedbaf57e79e0773ae1e080088562e",
+    "captured_at": "2026-02-28"
   },
   "compat_targets": {
     "os": "linux",

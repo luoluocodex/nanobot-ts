@@ -6,4 +6,5 @@ export { MochatChannel } from './mochat.js';
 export { DingTalkChannel } from './dingtalk.js';
 export { SlackChannel } from './slack.js';
 export { QQChannel } from './qq.js';
+export { MatrixChannel } from './matrix.js';
 export { EmailChannel } from './email.js';

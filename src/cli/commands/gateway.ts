@@ -6,7 +6,7 @@ import { ChannelManager } from '../../channels/index.js';
 import { loadConfig } from '../../config/loader.js';
 import { CronService, CronStoreRepository, toCronOutbound } from '../../cron/index.js';
 import { GatewayServer } from '../../gateway/index.js';
-import { DEFAULT_HEARTBEAT_INTERVAL_MS, HeartbeatService } from '../../heartbeat/index.js';
+import { HeartbeatService } from '../../heartbeat/index.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 
 /**
@@ -71,14 +71,17 @@ export function registerGatewayCommand(program: Command): void {
           return { content: result.content };
         },
       });
+      const heartbeatIntervalSec = Number.isFinite(loaded.config.gateway.heartbeat.intervalS)
+        ? loaded.config.gateway.heartbeat.intervalS
+        : 30 * 60;
       const heartbeat = new HeartbeatService({
         workspacePath,
         onHeartbeat: async (prompt) => {
           const result = await agentLoop.processDirect(prompt, 'heartbeat:runtime');
           return result.content;
         },
-        intervalMs: DEFAULT_HEARTBEAT_INTERVAL_MS,
-        enabled: true,
+        intervalMs: Math.max(1, heartbeatIntervalSec) * 1000,
+        enabled: loaded.config.gateway.heartbeat.enabled,
       });
 
       gateway.onEvent((event) => {
@@ -98,7 +101,9 @@ export function registerGatewayCommand(program: Command): void {
       console.log(`gateway listening on ws://${host}:${boundPort}/ws`);
       console.log(`channels ready: ${channelManager.getStatus().map((item) => item.name).join(',')}`);
       console.log(`cron jobs loaded: ${(await cronService.status()).jobs}`);
-      console.log(`heartbeat interval ms: ${DEFAULT_HEARTBEAT_INTERVAL_MS}`);
+      console.log(
+        `heartbeat enabled: ${loaded.config.gateway.heartbeat.enabled ? 'yes' : 'no'} | interval ms: ${Math.max(1, heartbeatIntervalSec) * 1000}`,
+      );
 
       let shuttingDown = false;
       const shutdown = async (): Promise<void> => {

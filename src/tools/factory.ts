@@ -16,6 +16,7 @@ import { WebTool } from './impl/web.js';
 export function createDefaultToolRegistry(options: {
   cronStore: CronStoreRepository;
   shellTimeoutSec?: number;
+  shellPathAppend?: string;
   fetchImpl?: typeof fetch;
   publishMessage?: (request: ToolMessageRequest) => Promise<void>;
   spawnTask?: (request: SpawnTaskRequest) => Promise<SpawnTaskResult>;
@@ -27,9 +28,12 @@ export function createDefaultToolRegistry(options: {
   registry.register(new CronTool());
   registry.register(new MessageTool());
   registry.register(new SpawnTool());
-  const shellOptions: { timeoutSec?: number } = {};
+  const shellOptions: { timeoutSec?: number; pathAppend?: string } = {};
   if (options.shellTimeoutSec !== undefined) {
     shellOptions.timeoutSec = options.shellTimeoutSec;
+  }
+  if (options.shellPathAppend && options.shellPathAppend.trim().length > 0) {
+    shellOptions.pathAppend = options.shellPathAppend;
   }
   registry.register(new ShellTool(shellOptions));
   for (const tool of registerMcpPlaceholderTools(options.mcpServers)) {

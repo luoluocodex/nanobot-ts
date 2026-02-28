@@ -1,4 +1,5 @@
 import { logError, logInfo } from '../utils/logger.js';
+import { normalizeToolCallId } from './tool-call-id.js';
 import type {
   NormalizedToolCall,
   OpenAICompatChatRequest,
@@ -108,21 +109,21 @@ export class OpenAICompatClient {
           const parsed = JSON.parse(raw) as unknown;
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             return {
-              id: toolCall.id,
+              id: normalizeToolCallId(toolCall.id),
               name: toolCall.function.name,
               rawArguments: raw,
               arguments: parsed as Record<string, unknown>,
             };
           }
           return {
-            id: toolCall.id,
+            id: normalizeToolCallId(toolCall.id),
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { value: parsed },
           };
         } catch {
           return {
-            id: toolCall.id,
+            id: normalizeToolCallId(toolCall.id),
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { raw },
@@ -131,7 +132,7 @@ export class OpenAICompatClient {
       }
 
       return {
-        id: toolCall.id,
+        id: normalizeToolCallId(toolCall.id),
         name: toolCall.function.name,
         rawArguments: JSON.stringify(raw),
         arguments: raw,
