@@ -16,6 +16,7 @@
 - 新增 Provider 映射：`custom`、`siliconflow`、`minimax`、`openaiCodex`、`githubCopilot`
 - 兜底适配器：`OpenAICompatAdapter`
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现。
+- `tool_call_id` 统一收敛为短字母数字格式，降低跨 provider（含 Mistral）参数校验失败风险。
 
 ## 关键类与函数
 - `ProviderRegistry`

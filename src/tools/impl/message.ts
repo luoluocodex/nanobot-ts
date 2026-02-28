@@ -72,6 +72,7 @@ export class MessageTool implements AgentTool {
         sessionKey: context.sessionKey,
       },
     });
+    const suppressUserResponse = channel === context.channel && chatId === context.chatId;
 
     return {
       ok: true,
@@ -80,6 +81,7 @@ export class MessageTool implements AgentTool {
         channel,
         chatId,
         sent: true,
+        suppressUserResponse,
       },
     };
   }

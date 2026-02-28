@@ -13,13 +13,15 @@ export class ShellTool implements AgentTool {
   readonly name = 'shell';
   private readonly timeoutMs: number;
   private readonly outputLimit: number;
+  private readonly pathAppend: string;
 
   /**
    * 初始化 shell 工具安全参数。
    */
-  constructor(options?: { timeoutSec?: number; outputLimit?: number }) {
+  constructor(options?: { timeoutSec?: number; outputLimit?: number; pathAppend?: string }) {
     this.timeoutMs = (options?.timeoutSec ?? 10) * 1000;
     this.outputLimit = options?.outputLimit ?? 8000;
+    this.pathAppend = options?.pathAppend?.trim() ?? '';
   }
 
   /**
@@ -86,9 +88,14 @@ export class ShellTool implements AgentTool {
     }
 
     const result = await new Promise<ToolExecutionResult>((resolve) => {
+      const childEnv: NodeJS.ProcessEnv = { ...process.env };
+      if (this.pathAppend.length > 0) {
+        const currentPath = childEnv.PATH ?? '';
+        childEnv.PATH = currentPath ? `${currentPath}:${this.pathAppend}` : this.pathAppend;
+      }
       const child = spawn('/bin/bash', ['-lc', command], {
         cwd: context.workspacePath,
-        env: process.env,
+        env: childEnv,
       });
 
       let stdout = '';

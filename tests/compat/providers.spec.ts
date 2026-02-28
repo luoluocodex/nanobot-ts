@@ -166,6 +166,24 @@ describe('openai compatible client', () => {
     expect(normalized[0]?.arguments).toEqual({ query: 'weather' });
     expect(normalized[1]?.arguments).toEqual({ raw: '{ invalid json' });
     expect(normalized[2]?.arguments).toEqual({ path: 'README.md' });
+    expect(normalized[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+    expect(normalized[1]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+    expect(normalized[2]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+  });
+
+  test('normalizes incompatible tool call ids into alphanumeric format', () => {
+    const normalized = OpenAICompatClient.normalizeToolCalls([
+      {
+        id: 'call_1',
+        type: 'function',
+        function: {
+          name: 'search',
+          arguments: '{"query":"compat"}',
+        },
+      },
+    ]);
+    expect(normalized[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+    expect(normalized[0]?.id).not.toBe('call_1');
   });
 
   test('sends chat completion request to /chat/completions', async () => {
@@ -222,6 +240,7 @@ describe('openai compatible client', () => {
     expect(String(url)).toBe('https://api.example.com/v1/chat/completions');
     expect(init?.method).toBe('POST');
     expect(result.content).toBe('hello');
+    expect(result.toolCalls[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
     expect(result.toolCalls[0]?.name).toBe('search');
     expect(result.toolCalls[0]?.arguments).toEqual({ query: 'nanobot' });
     expect(result.usage?.totalTokens).toBe(15);

@@ -40,6 +40,23 @@ const SlackDmConfigSchema = z
   })
   .passthrough();
 
+const MatrixConfigSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    homeserver: z.string().default('https://matrix.org'),
+    accessToken: z.string().default(''),
+    userId: z.string().default(''),
+    deviceId: z.string().default(''),
+    e2eeEnabled: z.boolean().default(true),
+    syncStopGraceSeconds: z.number().int().default(2),
+    maxMediaBytes: z.number().int().default(20 * 1024 * 1024),
+    allowFrom: z.array(z.string()).default([]),
+    groupPolicy: z.enum(['open', 'mention', 'allowlist']).default('open'),
+    groupAllowFrom: z.array(z.string()).default([]),
+    allowRoomMentions: z.boolean().default(false),
+  })
+  .passthrough();
+
 const McpServerConfigSchema = z
   .object({
     command: z.string().default(''),
@@ -55,6 +72,7 @@ const AgentsDefaultsSchema = z
   .object({
     workspace: z.string().default('~/.nanobot/workspace'),
     model: z.string().default('anthropic/claude-opus-4-5'),
+    provider: z.string().default('auto'),
     maxTokens: z.number().int().default(8192),
     temperature: z.number().default(0.1),
     maxToolIterations: z.number().int().default(40),
@@ -93,6 +111,7 @@ const NanobotConfigSchema = z
           appSecret: z.string().default(''),
           encryptKey: z.string().default(''),
           verificationToken: z.string().default(''),
+          reactEmoji: z.string().default('THUMBSUP'),
         }).default({}),
         mochat: ChannelBasicSchema.extend({
           baseUrl: z.string().default('https://mochat.io'),
@@ -136,6 +155,7 @@ const NanobotConfigSchema = z
           appId: z.string().default(''),
           secret: z.string().default(''),
         }).default({}),
+        matrix: MatrixConfigSchema.default({}),
         email: ChannelBasicSchema.extend({
           consentGranted: z.boolean().default(false),
           imapHost: z.string().default(''),
@@ -186,6 +206,13 @@ const NanobotConfigSchema = z
       .object({
         host: z.string().default('0.0.0.0'),
         port: z.number().int().default(18790),
+        heartbeat: z
+          .object({
+            enabled: z.boolean().default(true),
+            intervalS: z.number().int().default(30 * 60),
+          })
+          .passthrough()
+          .default({}),
       })
       .passthrough()
       .default({}),
@@ -206,6 +233,7 @@ const NanobotConfigSchema = z
         exec: z
           .object({
             timeout: z.number().int().default(60),
+            pathAppend: z.string().default(''),
           })
           .passthrough()
           .default({}),

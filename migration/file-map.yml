@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: b2a1d1208ed5985f9db04e4253e7546fe561fe73
-updated_at: 2026-02-23
+baseline_ref: a4d95fd064aedbaf57e79e0773ae1e080088562e
+updated_at: 2026-02-28
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -304,6 +304,14 @@ scopes:
           - "src/channels/qq.ts"
         state: done
         diff_type: runtime_wrapper
+      - upstream: "nanobot/channels/matrix.py"
+        ts:
+          - "src/channels/matrix.ts"
+          - "src/channels/manager.ts"
+          - "src/channels/types.ts"
+        state: done
+        diff_type: runtime_wrapper
+        note: "Matrix lifecycle/config routing aligned first; full protocol/e2ee semantics remain a follow-up parity task"
       - upstream: "nanobot/channels/dingtalk.py"
         ts:
           - "src/channels/dingtalk.ts"
@@ -545,14 +553,18 @@ scopes:
         diff_type: split
       - upstream: "nanobot/templates/__init__.py"
         ts:
+          - "migration/fixtures/upstream-workspace/__init__.py"
           - "src/onboard/templates.ts"
         state: done
-        diff_type: python_package_marker
+        diff_type: split
+        note: "Keep upstream package marker snapshot and TS template runtime entry"
       - upstream: "nanobot/templates/memory/__init__.py"
         ts:
+          - "migration/fixtures/upstream-workspace/memory/__init__.py"
           - "src/onboard/templates.ts"
         state: done
-        diff_type: python_package_marker
+        diff_type: split
+        note: "Keep upstream memory package marker snapshot and TS template runtime entry"
     ts_only:
       - ts: "migration/fixtures/upstream-workspace/memory/HISTORY.md"
         diff_type: ts_extension
@@ -561,7 +573,7 @@ scopes:
   - scope: release_and_ci
     upstream_root: "repo-root"
     ts_root: "repo-root"
-    status: done
+    status: blocked
     file_map:
       - upstream: "Dockerfile"
         ts:
@@ -590,6 +602,64 @@ scopes:
         state: done
         diff_type: rename
         note: "Same test scenario mapped to TypeScript/Vitest"
+      - upstream: "tests/test_context_prompt_cache.py"
+        ts:
+          - "tests/compat/context-memory.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Prompt cache behavior test cases not fully ported yet"
+      - upstream: "tests/test_heartbeat_service.py"
+        ts:
+          - "tests/compat/heartbeat.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Heartbeat service edge-case matrix is only partially covered in TS tests"
+      - upstream: "tests/test_matrix_channel.py"
+        ts:
+          - "tests/compat/channels.spec.ts"
+        state: missing
+        diff_type: runtime_wrapper
+        severity: blocking
+        target_date: 2026-03-20
+        note: "Matrix runtime wrapper exists, but protocol/e2ee parity tests are not ported"
+      - upstream: "tests/test_memory_consolidation_types.py"
+        ts:
+          - "tests/compat/context-memory.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Memory consolidation typed assertions need dedicated TS coverage"
+      - upstream: "tests/test_message_tool.py"
+        ts:
+          - "tests/compat/tools.spec.ts"
+          - "tests/compat/channels.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Message tool behavior tests are partially covered but not 1:1"
+      - upstream: "tests/test_message_tool_suppress.py"
+        ts:
+          - "tests/compat/channels.spec.ts"
+          - "tests/compat/agent-loop.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Suppress-final-reply edge cases are only partially ported"
+      - upstream: "tests/test_task_cancel.py"
+        ts:
+          - "tests/compat/agent-loop.spec.ts"
+        state: missing
+        diff_type: rename
+        severity: warning
+        target_date: 2026-03-20
+        note: "Task cancel workflow is not implemented in TS agent loop yet"
       - upstream: "core_agent_lines.sh"
         ts:
           - "core_agent_lines.sh"

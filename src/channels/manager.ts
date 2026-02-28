@@ -10,6 +10,7 @@ import {
   DiscordChannel,
   EmailChannel,
   FeishuChannel,
+  MatrixChannel,
   MochatChannel,
   QQChannel,
   SlackChannel,
@@ -49,6 +50,7 @@ export class ChannelManager {
     this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
     this.adapters.set('slack', new SlackChannel(getChannelConfig(this.config, 'slack')));
     this.adapters.set('qq', new QQChannel(getChannelConfig(this.config, 'qq')));
+    this.adapters.set('matrix', new MatrixChannel(getChannelConfig(this.config, 'matrix')));
     this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
 
     this.bus.onInbound(async (message) => {
@@ -177,7 +179,9 @@ export class ChannelManager {
       },
     };
 
-    await this.bus.publishOutbound(outbound);
+    if (!agentResult.suppressOutbound) {
+      await this.bus.publishOutbound(outbound);
+    }
     logInfo({
       module: `channels.${channel}`,
       action: 'inbound_processed',
@@ -211,7 +215,18 @@ export class ChannelManager {
    * 返回通道状态摘要。
    */
   getStatus(): ChannelStatus[] {
-    const names: ChannelName[] = ['telegram', 'discord', 'feishu', 'whatsapp', 'mochat', 'dingtalk', 'slack', 'qq', 'email'];
+    const names: ChannelName[] = [
+      'telegram',
+      'discord',
+      'feishu',
+      'whatsapp',
+      'mochat',
+      'dingtalk',
+      'slack',
+      'qq',
+      'matrix',
+      'email',
+    ];
     return names.map((name) => {
       const adapter = this.adapters.get(name)!;
       return {

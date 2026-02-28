@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "b2a1d1208ed5985f9db04e4253e7546fe561fe73"
+  baseline_ref: "a4d95fd064aedbaf57e79e0773ae1e080088562e"
 
 compatibility:
   strict_mode: true
@@ -16,6 +16,22 @@ config:
   must_preserve_fields: true
   must_preserve_defaults: true
   must_preserve_tolerance_behavior: true
+  required_new_fields:
+    - "agents.defaults.provider"
+    - "channels.feishu.reactEmoji"
+    - "channels.matrix.homeserver"
+    - "channels.matrix.accessToken"
+    - "channels.matrix.userId"
+    - "channels.matrix.deviceId"
+    - "channels.matrix.e2eeEnabled"
+    - "channels.matrix.syncStopGraceSeconds"
+    - "channels.matrix.maxMediaBytes"
+    - "channels.matrix.groupPolicy"
+    - "channels.matrix.groupAllowFrom"
+    - "channels.matrix.allowRoomMentions"
+    - "gateway.heartbeat.enabled"
+    - "gateway.heartbeat.intervalS"
+    - "tools.exec.pathAppend"
 
 workspace:
   must_preserve_structure: true
@@ -141,6 +157,7 @@ channels:
     - "mochat"
     - "slack"
     - "qq"
+    - "matrix"
   allow_from:
     must_be_enforced: true
   media_pipeline:

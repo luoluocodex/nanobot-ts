@@ -93,6 +93,7 @@ describe('provider native adapters', () => {
 
     expect(generateTextMock).toHaveBeenCalledTimes(1);
     expect(result.finishReason).toBe('tool_calls');
+    expect(result.toolCalls[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
     expect(result.toolCalls[0]?.name).toBe('filesystem');
     expect(result.toolCalls[0]?.arguments).toEqual({ path: 'notes.txt' });
   });
@@ -186,6 +187,7 @@ describe('provider native adapters', () => {
     expect(String(url)).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
     expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'authorization')).toBe('Bearer volcengine-key');
     expect(result.finishReason).toBe('tool_calls');
+    expect(result.toolCalls[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
     expect(result.toolCalls[0]?.name).toBe('filesystem');
     expect(result.toolCalls[0]?.arguments).toEqual({ path: 'README.md' });
   });

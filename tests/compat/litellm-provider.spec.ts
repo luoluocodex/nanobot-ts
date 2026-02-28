@@ -136,10 +136,8 @@ describe('litellm provider (node sdk special handling)', () => {
 
     expect(result.finishReason).toBe('tool_calls');
     expect(result.toolCalls).toHaveLength(1);
-    expect(result.toolCalls[0]).toMatchObject({
-      id: 'call_1',
-      name: 'search_web',
-      arguments: { query: 'nanobot' },
-    });
+    expect(result.toolCalls[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+    expect(result.toolCalls[0]?.name).toBe('search_web');
+    expect(result.toolCalls[0]?.arguments).toEqual({ query: 'nanobot' });
   });
 });
