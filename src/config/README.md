@@ -5,8 +5,9 @@
 
 ## 核心功能
 - 定义与上游兼容的配置 schema（camelCase）。
-- 覆盖新增配置：`channels.sendProgress/sendToolHints`、`channels.mochat/slack/qq/matrix`、`providers.custom/openaiCodex/githubCopilot`、`agents.defaults.provider`、`gateway.heartbeat`、`tools.exec.pathAppend`、`tools.mcpServers`。
+- 覆盖新增配置：`channels.sendProgress/sendToolHints`、`channels.mochat/slack/qq/matrix`、`providers.custom/azureOpenai/openaiCodex/githubCopilot`、`agents.defaults.provider/reasoningEffort`、`gateway.heartbeat`、`tools.web.proxy`、`tools.exec.pathAppend`、`tools.mcpServers`。
 - 加载 `~/.nanobot/config.json` 并处理历史字段迁移。
+- 维护“当前实例 config 路径”上下文，支持实例级 runtime 目录解析（`data/media/cron/logs`）。
 - 支持 `NANOBOT__...` 环境变量覆盖。
 - 统一保存为 UTF-8 + 2 空格缩进 JSON。
 - 通过 `index.ts` 提供模块级统一导出（对齐上游 `__init__.py` 语义）。
@@ -17,8 +18,10 @@
 - `parseConfig()`
 - `loadConfig()`
 - `saveConfig()`
+- `getConfigPath()/setConfigPath()`
+- `getDataDir()/getRuntimeSubdir()/getMediaDir()/getCronDir()`
 - `migrateLegacyConfig()`
 - `applyEnvOverrides()`
 
 ## Keywords
-config schema, zod, migration, env override, config loader, compatibility
+config schema, zod, migration, env override, config loader, instance runtime paths, azure openai, reasoning effort

@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
 import {
   AnthropicAdapter,
+  AzureOpenAIAdapter,
   GeminiVertexAdapter,
   OpenAICompatAdapter,
   OpenRouterAdapter,
@@ -191,6 +192,59 @@ describe('provider native adapters', () => {
     expect(result.toolCalls[0]?.name).toBe('filesystem');
     expect(result.toolCalls[0]?.arguments).toEqual({ path: 'README.md' });
   });
+
+  test('azure openai adapter uses deployment endpoint and api-key header', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: 'stop',
+              message: {
+                content: 'azure-ok',
+              },
+            },
+          ],
+          usage: {
+            prompt_tokens: 9,
+            completion_tokens: 6,
+            total_tokens: 15,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new AzureOpenAIAdapter({
+      apiKey: 'azure-key',
+      baseURL: 'https://demo-resource.openai.azure.com',
+      defaultModel: 'gpt-4o-deployment',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'hello' }],
+      model: 'custom-deploy',
+      reasoningEffort: 'medium',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe(
+      'https://demo-resource.openai.azure.com/openai/deployments/custom-deploy/chat/completions?api-version=2024-10-21',
+    );
+    expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'api-key')).toBe('azure-key');
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      max_completion_tokens?: number;
+      reasoning_effort?: string;
+      temperature?: number;
+    };
+    expect(body.max_completion_tokens).toBe(8192);
+    expect(body.reasoning_effort).toBe('medium');
+    expect(body.temperature).toBeUndefined();
+    expect(result.content).toBe('azure-ok');
+    expect(result.usage?.totalTokens).toBe(15);
+  });
 });
 
 describe('litellm provider fallback', () => {
@@ -320,5 +374,39 @@ describe('litellm provider fallback', () => {
     expect(secondCallBody.tools).toBeUndefined();
     expect(result.content).toBe('fallback-without-tools-ok');
     expect(result.finishReason).toBe('stop');
+  });
+
+  test('openai-compatible adapter forwards reasoning_effort through extraBody', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'ok',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new OpenAICompatAdapter({
+      apiKey: 'test-key',
+      baseURL: 'https://api.example.com/v1',
+      fetchImpl: fetchMock,
+    });
+
+    await adapter.chat({
+      messages: [{ role: 'user', content: 'hello' }],
+      reasoningEffort: 'high',
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}')) as {
+      reasoning_effort?: string;
+    };
+    expect(body.reasoning_effort).toBe('high');
   });
 });

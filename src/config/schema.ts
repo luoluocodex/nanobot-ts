@@ -59,6 +59,7 @@ const MatrixConfigSchema = z
 
 const McpServerConfigSchema = z
   .object({
+    type: z.enum(['stdio', 'sse', 'streamableHttp']).nullable().optional(),
     command: z.string().default(''),
     args: z.array(z.string()).default([]),
     env: z.record(z.string()).default({}),
@@ -77,6 +78,7 @@ const AgentsDefaultsSchema = z
     temperature: z.number().default(0.1),
     maxToolIterations: z.number().int().default(40),
     memoryWindow: z.number().int().default(100),
+    reasoningEffort: z.string().nullable().default(null),
   })
   .passthrough();
 
@@ -183,6 +185,7 @@ const NanobotConfigSchema = z
     providers: z
       .object({
         custom: ProviderConfigSchema.default({}),
+        azureOpenai: ProviderConfigSchema.default({}),
         anthropic: ProviderConfigSchema.default({}),
         openai: ProviderConfigSchema.default({}),
         openrouter: ProviderConfigSchema.default({}),
@@ -220,6 +223,7 @@ const NanobotConfigSchema = z
       .object({
         web: z
           .object({
+            proxy: z.string().nullable().default(null),
             search: z
               .object({
                 apiKey: z.string().default(''),

@@ -41,6 +41,20 @@ describe('provider registry compatibility', () => {
     expect(resolved?.providerKind).toBe('openai_compat');
   });
 
+  test('resolves azure openai as native direct provider', () => {
+    const config = createDefaultConfig();
+    config.providers.azureOpenai.apiKey = 'azure-key';
+    config.providers.azureOpenai.apiBase = 'https://demo-resource.openai.azure.com';
+
+    const resolved = new ProviderRegistry(config).resolve('azure-openai/gpt-4o-deployment');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('azureOpenai');
+    expect(resolved?.logicalName).toBe('azure_openai');
+    expect(resolved?.providerKind).toBe('azure_openai');
+    expect(resolved?.resolvedModel).toBe('azure-openai/gpt-4o-deployment');
+    expect(resolved?.baseURL).toBe('https://demo-resource.openai.azure.com');
+  });
+
   test('resolves anthropic with native kind without requiring apiBase', () => {
     const config = createDefaultConfig();
     config.providers.anthropic.apiKey = 'anthropic-key';

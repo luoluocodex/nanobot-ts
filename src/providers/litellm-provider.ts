@@ -59,6 +59,8 @@ export class LiteLLMProvider {
         ? 'openrouter'
         : options.providerKind === 'volcengine'
           ? 'volcengine'
+          : options.providerKind === 'azure_openai'
+            ? 'azureOpenai'
           : 'openai';
     this.resolvedProvider = {
       name: directProviderName,
@@ -77,6 +79,8 @@ export class LiteLLMProvider {
           ? 'openrouter'
           : options.providerKind === 'volcengine'
             ? 'volcengine'
+            : options.providerKind === 'azure_openai'
+              ? 'azureOpenai'
             : 'openai',
       source: 'fallback',
       providerKind: options.providerKind ?? 'openai_compat',

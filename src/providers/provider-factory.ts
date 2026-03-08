@@ -2,6 +2,7 @@ import { logWarn } from '../utils/logger.js';
 import type { LLMProviderAdapter, ProviderKind, ResolvedProvider } from './types.js';
 import type { GenerateTextImpl } from './adapters/base.js';
 import { AnthropicAdapter } from './adapters/anthropic-adapter.js';
+import { AzureOpenAIAdapter } from './adapters/azure-openai-adapter.js';
 import { GeminiVertexAdapter } from './adapters/gemini-vertex-adapter.js';
 import { OpenAICompatAdapter } from './adapters/openai-compat-adapter.js';
 import { OpenRouterAdapter } from './adapters/openrouter-adapter.js';
@@ -54,6 +55,10 @@ export class ProviderFactory {
       return new VolcengineAdapter(common);
     }
 
+    if (providerKind === 'azure_openai') {
+      return new AzureOpenAIAdapter(common);
+    }
+
     return new OpenAICompatAdapter(common);
   }
 
@@ -78,7 +83,7 @@ export class ProviderFactory {
    */
   shouldUseFallback(providerKind: ProviderKind): boolean {
     // Volcengine 按 SDK-only 路线接入，避免回退到通用 OpenAI-compatible 语义。
-    return providerKind !== 'openai_compat' && providerKind !== 'volcengine';
+    return providerKind !== 'openai_compat' && providerKind !== 'volcengine' && providerKind !== 'azure_openai';
   }
 
   /**

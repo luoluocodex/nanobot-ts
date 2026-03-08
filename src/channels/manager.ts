@@ -1,8 +1,6 @@
-import os from 'node:os';
-import path from 'node:path';
-
 import { MessageBus, toSessionKey, type InboundMediaItem, type OutboundMessage } from '../bus/index.js';
 import type { NanobotConfig } from '../config/schema.js';
+import { getMediaDir } from '../config/paths.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import {
@@ -101,7 +99,7 @@ export class ChannelManager {
           publishInbound: async (message) => {
             await this.bus.publishInbound(message);
           },
-          mediaRootDir: path.join(os.homedir(), '.nanobot', 'media'),
+          mediaRootDir: getMediaDir(),
           groqApiKey: this.config.providers.groq.apiKey,
         })
         .catch((error) => {

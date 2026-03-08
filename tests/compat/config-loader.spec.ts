@@ -4,7 +4,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { applyEnvOverrides, loadConfig, migrateLegacyConfig } from '../../src/config/loader.js';
+import { getCronDir, getDataDir, getMediaDir } from '../../src/config/paths.js';
+import { applyEnvOverrides, getConfigPath, loadConfig, migrateLegacyConfig } from '../../src/config/loader.js';
 
 const tempDirs: string[] = [];
 
@@ -84,5 +85,19 @@ describe('config loader compatibility', () => {
     expect(overridden.count).toBe(2);
     expect(value.agents.defaults.model).toBe('override-model');
     expect(value.tools.restrictToWorkspace).toBe(true);
+  });
+
+  test('tracks active config path for instance-level runtime directories', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-config-home-'));
+    tempDirs.push(homeDir);
+
+    const configPath = path.join(homeDir, 'instances', 'demo-a', 'config.json');
+    const loaded = await loadConfig(configPath, { homeDir });
+
+    expect(loaded.configPath).toBe(configPath);
+    expect(getConfigPath()).toBe(configPath);
+    expect(getDataDir()).toBe(path.join(homeDir, 'instances', 'demo-a'));
+    expect(getCronDir()).toBe(path.join(homeDir, 'instances', 'demo-a', 'cron'));
+    expect(getMediaDir('telegram')).toBe(path.join(homeDir, 'instances', 'demo-a', 'media', 'telegram'));
   });
 });

@@ -1,5 +1,10 @@
 import path from 'node:path';
 
+import {
+  getDataDir as getDataDirFromConfig,
+  getRuntimeSubdir,
+  getWorkspacePath as getWorkspacePathFromConfig,
+} from '../config/paths.js';
 import { ensureDir } from './fs.js';
 import {
   resolveDataDir,
@@ -12,9 +17,12 @@ import {
  * 获取 `~/.nanobot` 数据目录，并确保目录存在。
  */
 export async function getDataPath(options?: PathResolveOptions): Promise<string> {
-  const dataDir = resolveDataDir(options);
-  await ensureDir(dataDir);
-  return dataDir;
+  if (options) {
+    const dataDir = resolveDataDir(options);
+    await ensureDir(dataDir);
+    return dataDir;
+  }
+  return getDataDirFromConfig();
 }
 
 /**
@@ -24,18 +32,24 @@ export async function getWorkspacePath(
   workspace?: string,
   options?: PathResolveOptions,
 ): Promise<string> {
-  const workspacePath = resolveWorkspacePath(workspace, options);
-  await ensureDir(workspacePath);
-  return workspacePath;
+  if (options) {
+    const workspacePath = resolveWorkspacePath(workspace, options);
+    await ensureDir(workspacePath);
+    return workspacePath;
+  }
+  return getWorkspacePathFromConfig(workspace);
 }
 
 /**
  * 获取会话持久化目录，并确保目录存在。
  */
 export async function getSessionsPath(options?: PathResolveOptions): Promise<string> {
-  const sessionsDir = resolveSessionsDir(options);
-  await ensureDir(sessionsDir);
-  return sessionsDir;
+  if (options) {
+    const sessionsDir = resolveSessionsDir(options);
+    await ensureDir(sessionsDir);
+    return sessionsDir;
+  }
+  return getRuntimeSubdir('sessions');
 }
 
 /**
@@ -130,5 +144,8 @@ export function parseSessionKeySafe(
  * 仅用于需要纯路径计算的场景。
  */
 export function getDataPathUnsafe(options?: PathResolveOptions): string {
-  return resolveDataDir(options);
+  if (options) {
+    return resolveDataDir(options);
+  }
+  return getDataDirFromConfig();
 }

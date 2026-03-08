@@ -76,6 +76,7 @@ describe('gateway websocket compatibility', () => {
     const bus = new MessageBus();
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
 
     const manager = new ChannelManager({
       config,
@@ -128,6 +129,7 @@ describe('gateway websocket compatibility', () => {
     const bus = new MessageBus();
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
 
     const inputs: string[] = [];
     const manager = new ChannelManager({

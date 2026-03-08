@@ -34,6 +34,29 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
   }
 
   /**
+   * Telegram allowFrom 兼容规则：
+   * 1. 先走基类精确匹配（含 `*` 通配）。
+   * 2. 对 `id|username` 复合 senderId 做受控拆分，仅允许 id/username 显式命中。
+   */
+  isAllowedSender(senderId: string): boolean {
+    if (super.isAllowedSender(senderId)) {
+      return true;
+    }
+
+    const parts = senderId.split('|');
+    if (parts.length !== 2) {
+      return false;
+    }
+
+    const [numericId, username] = parts;
+    if (!numericId || !username || !/^\d+$/.test(numericId)) {
+      return false;
+    }
+
+    return this.config.allowFrom.includes(numericId) || this.config.allowFrom.includes(username);
+  }
+
+  /**
    * 启动 Telegram 长轮询。
    */
   async start(runtimeContext?: ChannelRuntimeContext): Promise<void> {

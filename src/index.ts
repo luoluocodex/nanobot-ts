@@ -15,4 +15,19 @@ export * from './session/index.js';
 export * from './cron/index.js';
 export * from './heartbeat/index.js';
 export * from './bus/index.js';
-export * from './utils/index.js';
+export * from './utils/fs.js';
+export * from './utils/paths.js';
+export {
+  getDataPath,
+  getSessionsPath,
+  getMemoryPath,
+  getSkillsPath,
+  todayDate,
+  timestamp,
+  truncateString,
+  safeFilename,
+  parseSessionKey,
+  parseSessionKeySafe,
+  getDataPathUnsafe,
+} from './utils/helpers.js';
+export * from './utils/logger.js';

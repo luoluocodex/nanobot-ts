@@ -17,6 +17,8 @@ export interface LoadConfigResult {
   envOverrideCount: number;
 }
 
+let currentConfigPath: string | null = null;
+
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -125,10 +127,37 @@ export function applyEnvOverrides(input: unknown, env: NodeJS.ProcessEnv = proce
 }
 
 /**
+ * 设置当前运行实例的配置文件路径。
+ *
+ * 说明：
+ * 1. 用于多实例场景，确保 runtime 数据目录跟随 config 路径。
+ * 2. 传入空字符串时会回退到默认路径。
+ */
+export function setConfigPath(configPath?: string, options?: PathResolveOptions): string {
+  const resolved = resolveConfigPath(configPath, options);
+  currentConfigPath = resolved;
+  return resolved;
+}
+
+/**
+ * 获取当前运行实例的配置文件路径。
+ *
+ * 说明：
+ * 1. 若已通过 `loadConfig/saveConfig/setConfigPath` 设置过，则返回实例路径。
+ * 2. 否则回退到默认 `~/.nanobot/config.json`。
+ */
+export function getConfigPath(options?: PathResolveOptions): string {
+  if (currentConfigPath) {
+    return currentConfigPath;
+  }
+  return resolveConfigPath(undefined, options);
+}
+
+/**
  * 加载配置文件；若不存在则返回默认配置。
  */
 export async function loadConfig(configPath?: string, options?: PathResolveOptions): Promise<LoadConfigResult> {
-  const resolvedConfigPath = resolveConfigPath(configPath, options);
+  const resolvedConfigPath = setConfigPath(configPath, options);
   const exists = await pathExists(resolvedConfigPath);
 
   if (!exists) {
@@ -208,7 +237,7 @@ export async function saveConfig(
   configPath?: string,
   options?: PathResolveOptions,
 ): Promise<string> {
-  const resolvedConfigPath = resolveConfigPath(configPath, options);
+  const resolvedConfigPath = setConfigPath(configPath, options);
   await ensureDir(dirname(resolvedConfigPath));
   const content = `${JSON.stringify(config, null, 2)}\n`;
   await writeUtf8File(resolvedConfigPath, content);

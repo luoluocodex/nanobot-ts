@@ -6,6 +6,7 @@
 ## 核心功能
 - 定义通道基类与多通道实现（`telegram/discord/feishu/whatsapp/mochat/dingtalk/slack/qq/matrix/email`）。
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
+- allowFrom 安全语义：deny-by-default（空列表拒绝），`["*"]` 才表示全量放行。
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
 - Telegram：HTTP 发送 + long polling 入站 + 媒体下载 + 语音转写（可选 Groq）。
 - Discord：REST 发送 + Gateway 入站 + 附件下载 + 音频转写（可选 Groq）。
@@ -15,6 +16,7 @@
 - Email：IMAP 轮询入站 + SMTP 出站。
 - Mochat/Slack/QQ/Matrix：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
 - 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
+- 媒体目录改为实例级 runtime 路径（随 config 路径变化），支持多实例隔离。
 - 统一收敛为“收消息 -> agent -> 回消息”闭环。
 
 ## 关键类与函数

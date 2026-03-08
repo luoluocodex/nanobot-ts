@@ -17,6 +17,12 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     defaultApiBase: 'http://localhost:8000/v1',
   },
   {
+    name: 'azureOpenai',
+    logicalName: 'azure_openai',
+    providerKind: 'azure_openai',
+    keywords: ['azure', 'azure-openai'],
+  },
+  {
     name: 'openrouter',
     logicalName: 'openrouter',
     providerKind: 'openrouter',
@@ -92,7 +98,7 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     name: 'openaiCodex',
     logicalName: 'openai_codex',
     providerKind: 'openai_compat',
-    keywords: ['openai-codex', 'codex'],
+    keywords: ['openai-codex'],
     defaultApiBase: 'https://chatgpt.com/backend-api',
     detectByApiBaseKeyword: 'codex',
     isOAuth: true,
@@ -168,6 +174,9 @@ function isConfiguredProvider(entry: ProviderConfigEntry | undefined, spec?: Pro
   }
   if (spec?.name === 'custom') {
     return apiKey.length > 0 || apiBase.length > 0;
+  }
+  if (spec?.name === 'azureOpenai') {
+    return apiKey.length > 0 && apiBase.length > 0;
   }
   return apiKey.length > 0;
 }
@@ -396,6 +405,7 @@ export class ProviderRegistry {
       'dashscope',
       'vllm',
       'volcengine',
+      'azureOpenai',
       'custom',
       'openai',
       'anthropic',

@@ -56,6 +56,7 @@ export class OpenAICompatAdapter extends BaseProviderAdapter {
       tool_choice: 'auto' | 'none';
       max_tokens: number;
       temperature: number;
+      extraBody?: Record<string, unknown>;
       tools?: OpenAICompatTool[];
     } = {
       model: params.model ?? this.defaultModel,
@@ -72,6 +73,12 @@ export class OpenAICompatAdapter extends BaseProviderAdapter {
     };
     if (params.tools && params.tools.length > 0) {
       request.tools = params.tools;
+    }
+    if (typeof params.reasoningEffort === 'string' && params.reasoningEffort.trim().length > 0) {
+      request.extraBody = {
+        ...(request.extraBody ?? {}),
+        reasoning_effort: params.reasoningEffort.trim(),
+      };
     }
 
     try {

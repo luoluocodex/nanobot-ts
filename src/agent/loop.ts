@@ -176,6 +176,7 @@ export class AgentLoop {
         messages: await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey),
         maxTokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
+        reasoningEffort: this.config.agents.defaults.reasoningEffort,
       });
       const content = response.content.trim() || (completion.status === 'ok' ? completion.result : completion.status);
       session.addMessage('assistant', content, {
@@ -343,6 +344,7 @@ export class AgentLoop {
           tools: toolDefinitions,
           maxTokens: this.config.agents.defaults.maxTokens,
           temperature: this.config.agents.defaults.temperature,
+          reasoningEffort: this.config.agents.defaults.reasoningEffort,
         });
       } catch (error) {
         // Provider 请求失败时，错误写入会话，方便后续回溯。

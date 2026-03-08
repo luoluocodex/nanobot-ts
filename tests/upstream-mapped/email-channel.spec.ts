@@ -39,6 +39,7 @@ function makeConfig(): EmailChannelConfig {
     smtpUsername: 'bot@example.com',
     smtpPassword: 'secret',
     markSeen: true,
+    allowFrom: ['*'],
   };
 }
 

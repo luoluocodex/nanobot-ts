@@ -12,13 +12,16 @@ describe('config compatibility', () => {
     expect(config.agents.defaults.temperature).toBe(0.1);
     expect(config.agents.defaults.maxToolIterations).toBe(40);
     expect(config.agents.defaults.memoryWindow).toBe(100);
+    expect(config.agents.defaults.reasoningEffort).toBeNull();
     expect(config.tools.restrictToWorkspace).toBe(false);
     expect(config.tools.exec.pathAppend).toBe('');
+    expect(config.tools.web.proxy).toBeNull();
     expect(config.tools.mcpServers).toEqual({});
     expect(config.gateway.port).toBe(18790);
     expect(config.gateway.heartbeat.enabled).toBe(true);
     expect(config.gateway.heartbeat.intervalS).toBe(30 * 60);
     expect(config.providers.custom.apiKey).toBe('');
+    expect(config.providers.azureOpenai.apiKey).toBe('');
     expect(config.providers.openrouter.apiKey).toBe('');
     expect(config.providers.volcengine.apiKey).toBe('');
     expect(config.providers.openaiCodex.apiKey).toBe('');

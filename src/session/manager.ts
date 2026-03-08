@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { readdir, unlink } from 'node:fs/promises';
 
+import { getLegacySessionsDir, getRuntimeSubdir } from '../config/paths.js';
 import { ensureDir, pathExists, readUtf8File, writeUtf8File } from '../utils/fs.js';
 import { logWarn } from '../utils/logger.js';
 import { resolveSessionsDir, type PathResolveOptions } from '../utils/paths.js';
@@ -135,6 +136,7 @@ export class Session {
  */
 export class SessionManager {
   private readonly sessionsDir: string;
+  private readonly legacySessionsDir: string | null;
   private readonly cache = new Map<string, Session>();
 
   /**
@@ -144,7 +146,15 @@ export class SessionManager {
    * @param options 路径解析参数（可覆盖默认 ~/.nanobot 目录）
    */
   constructor(_workspacePath: string, options?: PathResolveOptions) {
-    this.sessionsDir = resolveSessionsDir(options);
+    if (options) {
+      this.sessionsDir = resolveSessionsDir(options);
+      this.legacySessionsDir = null;
+      return;
+    }
+
+    this.sessionsDir = getRuntimeSubdir('sessions');
+    const legacy = getLegacySessionsDir();
+    this.legacySessionsDir = legacy === this.sessionsDir ? null : legacy;
   }
 
   /**
@@ -161,6 +171,17 @@ export class SessionManager {
   private getSessionPath(key: string): string {
     const safeKey = safeFilename(key.replace(':', '_'));
     return path.join(this.sessionsDir, `${safeKey}.jsonl`);
+  }
+
+  /**
+   * 获取历史全局会话文件路径（若启用迁移兜底）。
+   */
+  private getLegacySessionPath(key: string): string | null {
+    if (!this.legacySessionsDir) {
+      return null;
+    }
+    const safeKey = safeFilename(key.replace(':', '_'));
+    return path.join(this.legacySessionsDir, `${safeKey}.jsonl`);
   }
 
   /**
@@ -204,9 +225,13 @@ export class SessionManager {
    */
   async load(key: string): Promise<Session | null> {
     await this.ensureSessionsDir();
-    const sessionPath = this.getSessionPath(key);
+    let sessionPath = this.getSessionPath(key);
     if (!(await pathExists(sessionPath))) {
-      return null;
+      const legacyPath = this.getLegacySessionPath(key);
+      if (!legacyPath || !(await pathExists(legacyPath))) {
+        return null;
+      }
+      sessionPath = legacyPath;
     }
 
     try {

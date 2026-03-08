@@ -16,6 +16,16 @@ describe('channels integration (phase4)', () => {
     config.channels.qq.enabled = true;
     config.channels.matrix.enabled = true;
     config.channels.email.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
+    config.channels.discord.allowFrom = ['*'];
+    config.channels.feishu.allowFrom = ['*'];
+    config.channels.whatsapp.allowFrom = ['*'];
+    config.channels.mochat.allowFrom = ['*'];
+    config.channels.dingtalk.allowFrom = ['*'];
+    config.channels.slack.allowFrom = ['*'];
+    config.channels.qq.allowFrom = ['*'];
+    config.channels.matrix.allowFrom = ['*'];
+    config.channels.email.allowFrom = ['*'];
 
     const calls: Array<{ input: string; sessionKey: string }> = [];
     const manager = new ChannelManager({
@@ -95,10 +105,36 @@ describe('channels integration (phase4)', () => {
     expect(manager.getSentMessages('telegram')).toHaveLength(1);
   });
 
+  test('empty allowFrom denies inbound by default', async () => {
+    const config = createDefaultConfig();
+    config.channels.telegram.enabled = true;
+
+    const manager = new ChannelManager({
+      config,
+      agentProcessor: {
+        async processDirect(input: string) {
+          return { content: `echo:${input}` };
+        },
+      },
+    });
+
+    const result = await manager.handleInbound('telegram', {
+      senderId: 'someone',
+      chatId: 'chat-deny',
+      content: 'hello',
+    });
+
+    expect(result.accepted).toBe(false);
+    expect(result.reason).toBe('sender_not_allowed');
+    expect(manager.getSentMessages('telegram')).toHaveLength(0);
+  });
+
   test('session isolation keeps separate session keys per chat/channel', async () => {
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
     config.channels.discord.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
+    config.channels.discord.allowFrom = ['*'];
 
     const sessionKeys: string[] = [];
     const manager = new ChannelManager({
@@ -121,6 +157,7 @@ describe('channels integration (phase4)', () => {
   test('skips final outbound when agent marks suppressOutbound', async () => {
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
 
     const manager = new ChannelManager({
       config,
@@ -144,6 +181,7 @@ describe('channels integration (phase4)', () => {
   test('telegram media payload is normalized into content lines', async () => {
     const config = createDefaultConfig();
     config.channels.telegram.enabled = true;
+    config.channels.telegram.allowFrom = ['*'];
 
     const inputs: string[] = [];
     const manager = new ChannelManager({

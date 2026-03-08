@@ -1,6 +1,8 @@
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 
+import { getCronDir } from '../config/paths.js';
 import { ensureDir, pathExists, readUtf8File, writeUtf8File } from '../utils/fs.js';
 import { logWarn } from '../utils/logger.js';
 import { resolveCronStorePath, type PathResolveOptions } from '../utils/paths.js';
@@ -77,7 +79,15 @@ export class CronStoreRepository {
    * 初始化仓储实例。
    */
   constructor(storePath?: string, options?: PathResolveOptions) {
-    this.storePath = storePath ?? resolveCronStorePath(options);
+    if (storePath) {
+      this.storePath = storePath;
+      return;
+    }
+    if (options) {
+      this.storePath = resolveCronStorePath(options);
+      return;
+    }
+    this.storePath = path.join(getCronDir(), 'jobs.json');
   }
 
   /**

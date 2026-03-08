@@ -1,6 +1,7 @@
 export { OpenAICompatClient } from './openai-compat-client.js';
 export { LiteLLMProvider } from './litellm-provider.js';
 export { ProviderFactory } from './provider-factory.js';
+export { AzureOpenAIAdapter } from './adapters/azure-openai-adapter.js';
 export { OpenAICompatAdapter } from './adapters/openai-compat-adapter.js';
 export { OpenRouterAdapter } from './adapters/openrouter-adapter.js';
 export { AnthropicAdapter } from './adapters/anthropic-adapter.js';

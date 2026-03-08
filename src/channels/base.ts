@@ -1,5 +1,6 @@
 import { logInfo, logWarn } from '../utils/logger.js';
 import type { InboundMessage, OutboundMessage } from '../bus/index.js';
+import { getMediaDir } from '../config/paths.js';
 import type { ChannelConfig, ChannelInboundPayload, ChannelName, ChannelRuntimeContext } from './types.js';
 
 /**
@@ -14,6 +15,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
   readonly name: ChannelName;
   protected readonly config: TConfig;
   private readonly sentMessages: OutboundMessage[] = [];
+  private warnedEmptyAllowFrom = false;
   protected runtimeContext: ChannelRuntimeContext | null = null;
   private running = false;
 
@@ -80,23 +82,26 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
    * 是否允许给定 senderId 入站。
    *
    * 规则：
-   * 1. allowFrom 为空：默认放行（兼容上游默认行为）。
-   * 2. 精确命中：放行。
-   * 3. 复合 senderId（以 | 分隔）时，只要其中一个命中就放行。
+   * 1. allowFrom 为空：默认拒绝（deny-by-default）。
+   * 2. allowFrom 包含 `*`：放行全部 sender。
+   * 3. 其余场景仅允许精确命中，避免复合 ID 绕过 allowlist。
    */
   isAllowedSender(senderId: string): boolean {
     if (this.config.allowFrom.length === 0) {
+      if (!this.warnedEmptyAllowFrom) {
+        this.warnedEmptyAllowFrom = true;
+        logWarn({
+          module: `channels.${this.name}`,
+          action: 'allow_from_empty_deny_all',
+        });
+      }
+      return false;
+    }
+    if (this.config.allowFrom.includes('*')) {
       return true;
     }
     if (this.config.allowFrom.includes(senderId)) {
       return true;
-    }
-    if (senderId.includes('|')) {
-      return senderId
-        .split('|')
-        .map((item) => item.trim())
-        .filter((item) => item.length > 0)
-        .some((item) => this.config.allowFrom.includes(item));
     }
     return false;
   }
@@ -187,7 +192,7 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
    * 由运行上下文注入；若缺失则回退到默认路径。
    */
   protected getMediaRootDir(): string {
-    return this.runtimeContext?.mediaRootDir ?? '~/.nanobot/media';
+    return this.runtimeContext?.mediaRootDir ?? getMediaDir();
   }
 
   /**
