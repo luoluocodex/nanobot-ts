@@ -243,6 +243,7 @@ describe('agent loop with tools', () => {
 
     const sessionManager = new SessionManager(workspacePath, { homeDir });
     const seedSession = await sessionManager.getOrCreate('cli:resume');
+    seedSession.addMessage('user', 'start');
     seedSession.addMessage('assistant', '', {
       tool_calls: [
         {
@@ -272,5 +273,79 @@ describe('agent loop with tools', () => {
     expect(result.finishReason).toBe('stop');
     expect(result.content).toBe('history-ok');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('persists assistant tool calls, reasoning fields and tool names into session history', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-persist-tool-turn-'));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'dummy';
+    config.providers.openai.apiBase = 'http://localhost:9000/v1';
+    config.agents.defaults.model = 'gpt-4o-mini';
+
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '',
+                reasoning_content: 'thinking about filesystem write',
+                tool_calls: [
+                  {
+                    id: 'call_1',
+                    type: 'function',
+                    function: {
+                      name: 'filesystem',
+                      arguments: '{"action":"write_file","path":"notes.txt","content":"hello"}',
+                    },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'done',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const sessionManager = new SessionManager(workspacePath, { homeDir });
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      sessionManager,
+      fetchImpl: fetchMock,
+    });
+
+    await loop.processDirect('create notes file', 'cli:persist-turn');
+
+    const session = await sessionManager.getOrCreate('cli:persist-turn');
+    const assistantToolTurn = session.messages.find(
+      (message) => message.role === 'assistant' && Array.isArray(message.tool_calls),
+    );
+    const toolResult = session.messages.find((message) => message.role === 'tool');
+
+    expect(assistantToolTurn?.reasoning_content).toBe('thinking about filesystem write');
+    expect(Array.isArray(assistantToolTurn?.tool_calls)).toBe(true);
+    expect(toolResult?.name).toBe('filesystem');
   });
 });

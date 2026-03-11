@@ -37,6 +37,7 @@ export class Session {
   createdAt: Date;
   updatedAt: Date;
   metadata: Record<string, unknown>;
+  lastConsolidated: number;
 
   /**
    * 创建会话对象。
@@ -49,12 +50,14 @@ export class Session {
     createdAt?: Date;
     updatedAt?: Date;
     metadata?: Record<string, unknown>;
+    lastConsolidated?: number;
   }) {
     this.key = params.key;
     this.messages = params.messages ?? [];
     this.createdAt = params.createdAt ?? new Date();
     this.updatedAt = params.updatedAt ?? new Date();
     this.metadata = params.metadata ?? {};
+    this.lastConsolidated = params.lastConsolidated ?? 0;
   }
 
   /**
@@ -78,8 +81,8 @@ export class Session {
   /**
    * 获取用于模型上下文的最近历史。
    *
-   * @param maxMessages 最大返回条数，默认 50
-   * @returns 对话所需历史；保留 tool_call 相关字段，避免工具回合上下文断裂
+   * @param maxMessages 最大返回条数；传入 `0` 表示返回全部未归档消息
+   * @returns 对话所需历史；保留 tool_call 与 reasoning 字段，避免工具回合上下文断裂
    */
   getHistory(maxMessages = 50): Array<{
     role: string;
@@ -87,15 +90,30 @@ export class Session {
     name?: string;
     tool_call_id?: string;
     tool_calls?: unknown[];
+    reasoning_content?: string;
+    thinking_blocks?: Array<Record<string, unknown>>;
   }> {
-    const recent = this.messages.length > maxMessages ? this.messages.slice(-maxMessages) : this.messages;
-    return recent.map((item) => {
+    const unconsolidated = this.messages.slice(this.lastConsolidated);
+    const recent =
+      maxMessages > 0 && unconsolidated.length > maxMessages
+        ? unconsolidated.slice(-maxMessages)
+        : unconsolidated;
+
+    // 对齐上游：若切片从 tool/assistant 开始，先裁掉前导非 user 消息，避免残缺工具回合。
+    const aligned = [...recent];
+    while (aligned.length > 0 && aligned[0]?.role !== 'user') {
+      aligned.shift();
+    }
+
+    return aligned.map((item) => {
       const historyItem: {
         role: string;
         content: string;
         name?: string;
         tool_call_id?: string;
         tool_calls?: unknown[];
+        reasoning_content?: string;
+        thinking_blocks?: Array<Record<string, unknown>>;
       } = {
         role: item.role,
         content: item.content,
@@ -112,6 +130,12 @@ export class Session {
       if (Array.isArray(item.tool_calls)) {
         historyItem.tool_calls = item.tool_calls;
       }
+      if (typeof item.reasoning_content === 'string') {
+        historyItem.reasoning_content = item.reasoning_content;
+      }
+      if (Array.isArray(item.thinking_blocks)) {
+        historyItem.thinking_blocks = item.thinking_blocks as Array<Record<string, unknown>>;
+      }
 
       return historyItem;
     });
@@ -123,6 +147,7 @@ export class Session {
    */
   clear(): void {
     this.messages = [];
+    this.lastConsolidated = 0;
     this.updatedAt = new Date();
   }
 }
@@ -244,6 +269,7 @@ export class SessionManager {
       let metadata: Record<string, unknown> = {};
       let createdAt = new Date();
       let updatedAt = new Date();
+      let lastConsolidated = 0;
       const messages: SessionMessage[] = [];
 
       for (const line of lines) {
@@ -252,6 +278,8 @@ export class SessionManager {
           metadata = metaLine.metadata ?? {};
           createdAt = metaLine.created_at ? new Date(metaLine.created_at) : new Date();
           updatedAt = metaLine.updated_at ? new Date(metaLine.updated_at) : createdAt;
+          lastConsolidated =
+            typeof metaLine.last_consolidated === 'number' ? metaLine.last_consolidated : 0;
           continue;
         }
         const parsed = JSON.parse(line) as SessionMessage;
@@ -264,6 +292,7 @@ export class SessionManager {
         metadata,
         createdAt,
         updatedAt,
+        lastConsolidated,
       });
     } catch (error) {
       logWarn({
@@ -289,9 +318,11 @@ export class SessionManager {
 
     const metadataLine: SessionMetadataLine = {
       _type: 'metadata',
+      key: session.key,
       created_at: session.createdAt.toISOString(),
       updated_at: session.updatedAt.toISOString(),
       metadata: session.metadata,
+      last_consolidated: session.lastConsolidated,
     };
 
     const lines: string[] = [JSON.stringify(metadataLine)];
@@ -341,12 +372,15 @@ export class SessionManager {
         if (!firstLine) {
           continue;
         }
-        const parsed = JSON.parse(firstLine) as { _type?: string; created_at?: string; updated_at?: string };
+        const parsed = JSON.parse(firstLine) as SessionMetadataLine;
         if (parsed._type !== 'metadata') {
           continue;
         }
         summaries.push({
-          key: entry.name.replace(/\.jsonl$/, '').replaceAll('_', ':'),
+          key:
+            typeof parsed.key === 'string' && parsed.key.trim().length > 0
+              ? parsed.key
+              : entry.name.replace(/\.jsonl$/, '').replaceAll('_', ':'),
           created_at: parsed.created_at,
           updated_at: parsed.updated_at,
           path: fullPath,

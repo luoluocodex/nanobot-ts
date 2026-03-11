@@ -69,6 +69,24 @@ describe('config loader compatibility', () => {
     expect(loaded.config.tools.restrictToWorkspace).toBe(true);
   });
 
+  test('keeps deprecated memoryWindow while defaulting contextWindowTokens', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-config-home-'));
+    tempDirs.push(homeDir);
+
+    const configDir = path.join(homeDir, '.nanobot');
+    await mkdir(configDir, { recursive: true });
+    const configPath = path.join(configDir, 'config.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({ agents: { defaults: { memoryWindow: 120 } } }, null, 2),
+      'utf8',
+    );
+
+    const loaded = await loadConfig(undefined, { homeDir });
+    expect(loaded.config.agents.defaults.memoryWindow).toBe(120);
+    expect(loaded.config.agents.defaults.contextWindowTokens).toBe(65_536);
+  });
+
   test('applies NANOBOT__ environment overrides with nested paths', async () => {
     const overridden = applyEnvOverrides(
       { agents: { defaults: { model: 'base-model' } }, tools: { restrictToWorkspace: false } },

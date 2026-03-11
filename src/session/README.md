@@ -5,8 +5,10 @@
 
 ## 核心功能
 - 将会话保存到 `~/.nanobot/sessions/*.jsonl`。
-- 首行写入 metadata，后续按行写入消息对象。
-- 提供会话加载、保存、删除、列表与历史裁剪能力。
+- 首行写入 metadata，包含 `key`、`metadata` 与 `last_consolidated`。
+- 后续按行写入消息对象，保留 `tool_calls`、`tool_call_id`、`name`、`reasoning_content` 等字段。
+- 提供会话加载、保存、删除、列表与“仅返回未归档历史”的裁剪能力。
+- `getHistory(0)` 返回全部未归档消息，并自动裁掉前导非 user 片段，避免残缺 tool 回合进入模型。
 
 ## 关键类与类型
 - `Session`
@@ -14,4 +16,4 @@
 - 类型：`SessionMessage`、`SessionSummary`
 
 ## Keywords
-session manager, jsonl, conversation history, metadata line, compatibility
+session manager, jsonl, conversation history, metadata line, last_consolidated, reasoning content, compatibility

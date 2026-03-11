@@ -13,9 +13,11 @@ export interface SessionMessage {
  */
 export interface SessionMetadataLine {
   _type: 'metadata';
+  key?: string;
   created_at: string;
   updated_at: string;
   metadata: Record<string, unknown>;
+  last_consolidated?: number;
 }
 
 /**

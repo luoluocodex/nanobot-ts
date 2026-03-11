@@ -16,7 +16,7 @@ export function createCliProgram(): Command {
   program
     .name('nanobot')
     .description('nanobot-ts - TypeScript migration project for HKUDS/nanobot')
-    .version('0.1.0');
+    .version('0.1.4-post4');
 
   registerOnboardCommand(program);
   registerAgentCommand(program);

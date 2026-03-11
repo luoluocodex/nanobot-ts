@@ -171,6 +171,18 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       content = data.content;
     }
     if (!content) {
+      const extensions = data.extensions;
+      if (extensions && typeof extensions === 'object') {
+        const contentMeta = (extensions as Record<string, unknown>).content;
+        if (contentMeta && typeof contentMeta === 'object') {
+          const recognition = (contentMeta as Record<string, unknown>).recognition;
+          if (typeof recognition === 'string') {
+            content = recognition.trim();
+          }
+        }
+      }
+    }
+    if (!content) {
       return;
     }
 

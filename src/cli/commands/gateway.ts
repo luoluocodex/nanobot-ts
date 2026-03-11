@@ -10,6 +10,18 @@ import { HeartbeatService } from '../../heartbeat/index.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 
 /**
+ * 对旧配置中的 `memoryWindow` 发出弃用提示。
+ */
+function printDeprecatedMemoryWindowNotice(memoryWindow: number | null | undefined): void {
+  if (memoryWindow === undefined || memoryWindow === null) {
+    return;
+  }
+  console.warn(
+    'Hint: detected deprecated agents.defaults.memoryWindow; runtime now uses agents.defaults.contextWindowTokens.',
+  );
+}
+
+/**
  * 解析正整数参数，失败时回退到给定默认值。
  */
 function parsePositiveInteger(value: string, fallback: number): number {
@@ -32,6 +44,7 @@ export function registerGatewayCommand(program: Command): void {
     .option('--heartbeat-ms <number>', 'Heartbeat interval milliseconds', '15000')
     .action(async (options: { host?: string; port?: string; heartbeatMs: string }) => {
       const loaded = await loadConfig();
+      printDeprecatedMemoryWindowNotice(loaded.config.agents.defaults.memoryWindow);
       const host = options.host ?? loaded.config.gateway.host;
       const port = parsePositiveInteger(options.port ?? `${loaded.config.gateway.port}`, loaded.config.gateway.port);
       const heartbeatMs = parsePositiveInteger(options.heartbeatMs, 15000);

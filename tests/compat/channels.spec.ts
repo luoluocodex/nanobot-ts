@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
-import { ChannelManager } from '../../src/channels/index.js';
+import { ChannelManager, DingTalkChannel, TelegramChannel } from '../../src/channels/index.js';
 import { createDefaultConfig } from '../../src/config/schema.js';
 
 describe('channels integration (phase4)', () => {
@@ -215,5 +215,104 @@ describe('channels integration (phase4)', () => {
     expect(inputs[0]).toContain('hello');
     expect(inputs[0]).toContain('[transcription: meeting starts in 10 minutes]');
     expect(inputs[0]).toContain('[attachment: report.pdf - too large]');
+  });
+
+  test('telegram groupPolicy=mention only accepts group messages that target the bot', async () => {
+    const inboundMessages: Array<{ chatId: string; content: string }> = [];
+    const channel = new TelegramChannel({
+      enabled: true,
+      allowFrom: ['*'],
+      token: 'bot-token',
+      replyToMessage: false,
+      groupPolicy: 'mention',
+    });
+
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: { chatId: string; content: string }) => {
+        inboundMessages.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          result: {
+            id: 42,
+            username: 'nanobot',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await (channel as unknown as { handleMessage: (token: string, message: unknown) => Promise<void> }).handleMessage(
+        'bot-token',
+        {
+          message_id: 1,
+          chat: { id: 'group-1', type: 'group' },
+          from: { id: 'user-1', username: 'alice' },
+          text: 'hello everyone',
+        },
+      );
+      expect(inboundMessages).toHaveLength(0);
+
+      await (channel as unknown as { handleMessage: (token: string, message: unknown) => Promise<void> }).handleMessage(
+        'bot-token',
+        {
+          message_id: 2,
+          chat: { id: 'group-1', type: 'group' },
+          from: { id: 'user-1', username: 'alice' },
+          text: '@nanobot hello',
+          entities: [{ type: 'mention', offset: 0, length: 8 }],
+        },
+      );
+      expect(inboundMessages).toHaveLength(1);
+      expect(inboundMessages[0]?.chatId).toBe('group-1');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('dingtalk falls back to voice recognition text when text payload is empty', async () => {
+    const inboundMessages: Array<{ senderId: string; content: string }> = [];
+    const channel = new DingTalkChannel({
+      enabled: true,
+      allowFrom: ['*'],
+      clientId: 'demo-client',
+      clientSecret: 'demo-secret',
+    });
+
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: { senderId: string; content: string }) => {
+        inboundMessages.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+
+    await (channel as unknown as { handleStreamMessage: (message: unknown) => Promise<void> }).handleStreamMessage({
+      data: {
+        senderStaffId: 'user-voice',
+        extensions: {
+          content: {
+            recognition: 'voice transcript fallback',
+          },
+        },
+      },
+      headers: {
+        messageId: 'msg-1',
+      },
+    });
+
+    expect(inboundMessages).toHaveLength(1);
+    expect(inboundMessages[0]).toMatchObject({
+      channel: 'dingtalk',
+      senderId: 'user-voice',
+      chatId: 'user-voice',
+      content: 'voice transcript fallback',
+    });
   });
 });

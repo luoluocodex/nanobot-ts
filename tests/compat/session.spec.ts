@@ -29,12 +29,20 @@ describe('session store compatibility', () => {
     const text = await readFile(sessionFile, 'utf8');
     const lines = text.trim().split('\n');
 
-    const metadata = JSON.parse(lines[0] ?? '{}') as { _type: string; metadata: { source: string } };
+    const metadata = JSON.parse(lines[0] ?? '{}') as {
+      _type: string;
+      key: string;
+      metadata: { source: string };
+      last_consolidated: number;
+    };
     expect(metadata._type).toBe('metadata');
+    expect(metadata.key).toBe('telegram:123');
     expect(metadata.metadata.source).toBe('test');
+    expect(metadata.last_consolidated).toBe(0);
 
     const loaded = await manager.getOrCreate('telegram:123');
     expect(loaded.messages).toHaveLength(2);
+    expect(loaded.lastConsolidated).toBe(0);
     expect(loaded.getHistory()).toEqual([
       { role: 'user', content: 'hello' },
       { role: 'assistant', content: 'hi' },

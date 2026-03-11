@@ -38,6 +38,9 @@ export function registerOnboardCommand(program: Command): void {
 
       console.log(`Created config at ${result.configPath}`);
       console.log(`Workspace ready at ${result.workspacePath}`);
+      console.log(
+        'Config template now uses agents.defaults.maxTokens + agents.defaults.contextWindowTokens; memoryWindow is deprecated.',
+      );
       if (result.createdWorkspaceFiles.length > 0) {
         console.log('Created files:');
         for (const file of result.createdWorkspaceFiles) {

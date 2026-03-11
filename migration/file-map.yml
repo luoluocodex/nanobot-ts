@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: 0b683602865ffecc2dfa769ea303c85060204840
-updated_at: 2026-03-08
+baseline_ref: 82f4607b99818d3c785b7f2b540d6044bb06b4cc
+updated_at: 2026-03-11
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -468,6 +468,21 @@ scopes:
           - "src/skills/skill-creator/SKILL.md"
         state: done
         diff_type: one_to_one
+      - upstream: "nanobot/skills/skill-creator/scripts/init_skill.py"
+        ts:
+          - "src/skills/skill-creator/scripts/init_skill.py"
+        state: done
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/skill-creator/scripts/package_skill.py"
+        ts:
+          - "src/skills/skill-creator/scripts/package_skill.py"
+        state: done
+        diff_type: one_to_one
+      - upstream: "nanobot/skills/skill-creator/scripts/quick_validate.py"
+        ts:
+          - "src/skills/skill-creator/scripts/quick_validate.py"
+        state: done
+        diff_type: one_to_one
       - upstream: "nanobot/skills/summarize/SKILL.md"
         ts:
           - "src/skills/summarize/SKILL.md"
@@ -493,6 +508,10 @@ scopes:
           - "src/skills/tmux/scripts/wait-for-text.sh"
         state: done
         diff_type: one_to_one
+    ts_only:
+      - ts: "src/skills/skill-creator/scripts/README.md"
+        diff_type: ts_extension
+        note: "Repository policy requires each source code directory to include a README"
 
   - scope: bridge
     upstream_root: "bridge/"
@@ -744,6 +763,51 @@ scopes:
         severity: warning
         target_date: 2026-03-20
         note: "Task cancel workflow is not implemented in TS agent loop yet"
+      - upstream: "tests/test_config_migration.py"
+        ts:
+          - "tests/compat/config.spec.ts"
+          - "tests/compat/config-loader.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Config migration and deprecated memoryWindow compatibility are covered in Vitest config suites"
+      - upstream: "tests/test_loop_consolidation_tokens.py"
+        ts:
+          - "tests/compat/context-memory.spec.ts"
+          - "tests/compat/agent-loop.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Token-window consolidation and session cutoff behavior are covered in TS memory and loop tests"
+      - upstream: "tests/test_mcp_tool.py"
+        ts:
+          - "tests/compat/tools.spec.ts"
+        state: missing
+        diff_type: runtime_wrapper
+        severity: warning
+        target_date: 2026-03-31
+        note: "TS runtime still exposes MCP placeholder tools and lacks full upstream MCP transport coverage"
+      - upstream: "tests/test_provider_retry.py"
+        ts:
+          - "tests/compat/providers.spec.ts"
+          - "tests/compat/agent-loop.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Transient provider retry semantics are covered in provider and agent-loop Vitest cases"
+      - upstream: "tests/test_skill_creator_scripts.py"
+        ts:
+          - "src/skills/skill-creator/scripts/init_skill.py"
+          - "src/skills/skill-creator/scripts/package_skill.py"
+          - "src/skills/skill-creator/scripts/quick_validate.py"
+        state: done
+        diff_type: one_to_one
+        note: "Upstream Python skill-creator scripts are vendored 1:1 into the TS workspace"
+      - upstream: "tests/test_slack_channel.py"
+        ts:
+          - "tests/compat/channels.spec.ts"
+        state: missing
+        diff_type: runtime_wrapper
+        severity: warning
+        target_date: 2026-03-31
+        note: "Slack runtime wrapper exists, but socket/event parity tests are not ported"
       - upstream: "core_agent_lines.sh"
         ts:
           - "core_agent_lines.sh"

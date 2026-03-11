@@ -75,9 +75,11 @@ const AgentsDefaultsSchema = z
     model: z.string().default('anthropic/claude-opus-4-5'),
     provider: z.string().default('auto'),
     maxTokens: z.number().int().default(8192),
+    contextWindowTokens: z.number().int().default(65_536),
     temperature: z.number().default(0.1),
     maxToolIterations: z.number().int().default(40),
-    memoryWindow: z.number().int().default(100),
+    // 兼容旧配置中的 memoryWindow；新模板不再输出该字段。
+    memoryWindow: z.number().int().nullable().optional(),
     reasoningEffort: z.string().nullable().default(null),
   })
   .passthrough();
@@ -102,6 +104,7 @@ const NanobotConfigSchema = z
           token: z.string().default(''),
           proxy: z.string().nullable().optional(),
           replyToMessage: z.boolean().default(false),
+          groupPolicy: z.enum(['open', 'mention']).default('mention'),
         }).default({}),
         discord: ChannelBasicSchema.extend({
           token: z.string().default(''),

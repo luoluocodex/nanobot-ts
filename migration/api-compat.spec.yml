@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "0b683602865ffecc2dfa769ea303c85060204840"
+  baseline_ref: "82f4607b99818d3c785b7f2b540d6044bb06b4cc"
 
 compatibility:
   strict_mode: true
@@ -19,7 +19,9 @@ config:
   required_new_fields:
     - "agents.defaults.provider"
     - "agents.defaults.reasoningEffort"
+    - "agents.defaults.contextWindowTokens"
     - "channels.feishu.reactEmoji"
+    - "channels.telegram.groupPolicy"
     - "channels.matrix.homeserver"
     - "channels.matrix.accessToken"
     - "channels.matrix.userId"

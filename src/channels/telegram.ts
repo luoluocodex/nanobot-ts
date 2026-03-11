@@ -13,10 +13,25 @@ interface TelegramUpdate {
 
 interface TelegramMessage {
   message_id: number;
-  chat?: { id?: number | string };
+  chat?: { id?: number | string; type?: string };
   from?: { id?: number | string; username?: string };
   text?: string;
   caption?: string;
+  entities?: Array<{
+    type?: string;
+    offset?: number;
+    length?: number;
+    user?: { id?: number | string };
+  }>;
+  caption_entities?: Array<{
+    type?: string;
+    offset?: number;
+    length?: number;
+    user?: { id?: number | string };
+  }>;
+  reply_to_message?: {
+    from?: { id?: number | string };
+  };
   photo?: Array<{ file_id: string; file_size?: number }>;
   voice?: { file_id: string; file_size?: number; mime_type?: string };
   audio?: { file_id: string; file_size?: number; mime_type?: string; file_name?: string };
@@ -28,6 +43,8 @@ interface TelegramMessage {
  */
 export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
   private updateOffset = 0;
+  private botUserId: number | null = null;
+  private botUsername: string | null = null;
 
   constructor(config: TelegramChannelConfig) {
     super('telegram', config);
@@ -71,6 +88,8 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
       await super.stop();
       return;
     }
+
+    await this.ensureBotIdentity(token);
 
     while (this.isRunning()) {
       try {
@@ -195,6 +214,7 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
     const username = typeof message.from?.username === 'string' ? message.from.username.trim() : '';
     const senderId = username ? `${senderBase}|${username}` : senderBase;
     const chatId = `${chatIdRaw}`;
+    const chatType = typeof message.chat?.type === 'string' ? message.chat.type : 'private';
 
     if (!this.isAllowedSender(senderId)) {
       logWarn({
@@ -203,6 +223,9 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
         chatId,
         detail: `senderId=${senderId}`,
       });
+      return;
+    }
+    if (!(await this.isGroupMessageForBot(token, message, chatType))) {
       return;
     }
 
@@ -325,6 +348,7 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
         messageId: message.message_id,
         senderId: senderBase,
         username,
+        chatType,
       },
     };
     if (media.length > 0) {
@@ -332,6 +356,109 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
     }
 
     await this.publishInbound(payload);
+  }
+
+  /**
+   * 加载并缓存 bot 身份，供群聊 mention/reply 判定复用。
+   */
+  private async ensureBotIdentity(token: string): Promise<{ botUserId: number | null; botUsername: string | null }> {
+    if (this.botUserId !== null || this.botUsername !== null) {
+      return {
+        botUserId: this.botUserId,
+        botUsername: this.botUsername,
+      };
+    }
+
+    const response = await fetch(`https://api.telegram.org/bot${token}/getMe`);
+    if (!response.ok) {
+      return { botUserId: null, botUsername: null };
+    }
+
+    const payload = (await response.json()) as {
+      ok?: unknown;
+      result?: {
+        id?: number;
+        username?: string;
+      };
+    };
+    if (payload.ok === true && payload.result) {
+      this.botUserId = typeof payload.result.id === 'number' ? payload.result.id : null;
+      this.botUsername = typeof payload.result.username === 'string' ? payload.result.username : null;
+    }
+
+    return {
+      botUserId: this.botUserId,
+      botUsername: this.botUsername,
+    };
+  }
+
+  /**
+   * 判断实体数组中是否显式 @ 提及了当前 bot。
+   */
+  private hasMentionEntity(
+    text: string,
+    entities: TelegramMessage['entities'] | TelegramMessage['caption_entities'],
+    botUsername: string,
+    botUserId: number | null,
+  ): boolean {
+    const normalizedHandle = `@${botUsername}`.toLowerCase();
+
+    for (const entity of entities ?? []) {
+      if (!entity) {
+        continue;
+      }
+
+      if (entity.type === 'text_mention') {
+        if (botUserId !== null && `${entity.user?.id ?? ''}` === `${botUserId}`) {
+          return true;
+        }
+        continue;
+      }
+
+      if (entity.type !== 'mention') {
+        continue;
+      }
+
+      const offset = typeof entity.offset === 'number' ? entity.offset : -1;
+      const length = typeof entity.length === 'number' ? entity.length : -1;
+      if (offset < 0 || length <= 0) {
+        continue;
+      }
+
+      if (text.slice(offset, offset + length).toLowerCase() === normalizedHandle) {
+        return true;
+      }
+    }
+
+    return text.toLowerCase().includes(normalizedHandle);
+  }
+
+  /**
+   * 群聊仅在 `groupPolicy=open`、被 @ 提及或回复 bot 时放行。
+   */
+  private async isGroupMessageForBot(
+    token: string,
+    message: TelegramMessage,
+    chatType: string,
+  ): Promise<boolean> {
+    if (chatType === 'private' || this.config.groupPolicy === 'open') {
+      return true;
+    }
+
+    const { botUserId, botUsername } = await this.ensureBotIdentity(token);
+    if (botUsername) {
+      const text = typeof message.text === 'string' ? message.text : '';
+      const caption = typeof message.caption === 'string' ? message.caption : '';
+      if (this.hasMentionEntity(text, message.entities, botUsername, botUserId)) {
+        return true;
+      }
+      if (this.hasMentionEntity(caption, message.caption_entities, botUsername, botUserId)) {
+        return true;
+      }
+    }
+
+    const replyUserId = message.reply_to_message?.from?.id;
+    return botUserId !== null && `${replyUserId ?? ''}` === `${botUserId}`;
   }
 
   /**

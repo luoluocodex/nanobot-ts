@@ -1,6 +1,6 @@
 {
   "name": "nanobot-ts",
-  "version": "0.1.0",
+  "version": "0.1.4-post4",
   "private": true,
   "description": "TypeScript migration for HKUDS/nanobot",
   "type": "module",

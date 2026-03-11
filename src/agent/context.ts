@@ -2,6 +2,7 @@ import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 
 import type { OpenAICompatMessage } from '../providers/types.js';
+import { buildAssistantMessage } from '../utils/helpers.js';
 import { MemoryStore } from './memory.js';
 import { SkillsLoader } from './skills.js';
 
@@ -14,6 +15,8 @@ export interface ConversationHistoryItem {
   name?: string;
   tool_call_id?: string;
   tool_calls?: unknown[];
+  reasoning_content?: string;
+  thinking_blocks?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -39,7 +42,7 @@ export class ContextBuilder {
   /**
    * 启动时优先读取的 bootstrap 文件。
    */
-  private static readonly BOOTSTRAP_FILES = ['AGENTS.md', 'SOUL.md', 'USER.md', 'TOOLS.md', 'IDENTITY.md'];
+  private static readonly BOOTSTRAP_FILES = ['AGENTS.md', 'SOUL.md', 'USER.md', 'TOOLS.md'];
 
   /**
    * 初始化 ContextBuilder。
@@ -57,6 +60,19 @@ export class ContextBuilder {
     const now = new Date();
     const dateText = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 8)}`;
     const runtime = `${process.platform} ${process.arch}, Node ${process.version}`;
+    const platformPolicy =
+      process.platform === 'win32'
+        ? [
+            '## Platform Policy (Windows)',
+            '- You are running on Windows. Do not assume GNU tools like `grep`, `sed`, or `awk` exist.',
+            '- Prefer Windows-native commands or file tools when they are more reliable.',
+            '- If terminal output is garbled, retry with UTF-8 output enabled.',
+          ].join('\n')
+        : [
+            '## Platform Policy (POSIX)',
+            '- You are running on a POSIX system. Prefer UTF-8 and standard shell tools.',
+            '- Use file tools when they are simpler or more reliable than shell commands.',
+          ].join('\n');
     return [
       '# nanobot-ts',
       '',
@@ -72,6 +88,9 @@ export class ContextBuilder {
       '## Workspace',
       this.workspacePath,
       `Memory file: ${path.join(this.workspacePath, 'memory', 'MEMORY.md')}`,
+      `History file: ${path.join(this.workspacePath, 'memory', 'HISTORY.md')}`,
+      '',
+      platformPolicy,
       '',
       'IMPORTANT: Reply directly for normal conversation.',
       'Use message tool only when sending to external chat channels.',
@@ -180,6 +199,12 @@ export class ContextBuilder {
         if (item.role === 'assistant' && Array.isArray(item.tool_calls)) {
           message.tool_calls = item.tool_calls as NonNullable<OpenAICompatMessage['tool_calls']>;
         }
+        if (item.role === 'assistant' && typeof item.reasoning_content === 'string') {
+          message.reasoning_content = item.reasoning_content;
+        }
+        if (item.role === 'assistant' && Array.isArray(item.thinking_blocks)) {
+          message.thinking_blocks = item.thinking_blocks;
+        }
 
         // tool 历史必须保留 tool_call_id；部分 provider 会强制要求该字段。
         if (item.role === 'tool') {
@@ -205,14 +230,14 @@ export class ContextBuilder {
     messages: OpenAICompatMessage[],
     content: string,
     toolCalls?: OpenAICompatMessage['tool_calls'],
+    reasoningContent?: string | null,
+    thinkingBlocks?: Array<Record<string, unknown>>,
   ): OpenAICompatMessage[] {
-    const message: OpenAICompatMessage = {
-      role: 'assistant',
-      content,
-    };
-    if (toolCalls && toolCalls.length > 0) {
-      message.tool_calls = toolCalls;
-    }
+    const message = buildAssistantMessage(content, {
+      toolCalls,
+      reasoningContent,
+      thinkingBlocks,
+    }) as OpenAICompatMessage;
     messages.push(message);
     return messages;
   }

@@ -1,4 +1,5 @@
 import { logWarn } from '../utils/logger.js';
+import { estimatePromptTokens } from '../utils/helpers.js';
 import { ProviderFactory } from './provider-factory.js';
 import type {
   LLMChatParams,
@@ -33,6 +34,22 @@ interface LiteLLMProviderDirectOptions {
  * 2. 内部改为 provider 原生 SDK 优先；仅在失败时回退到 OpenAI-compatible。
  */
 export class LiteLLMProvider {
+  private static readonly CHAT_RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
+  private static readonly TRANSIENT_ERROR_MARKERS = [
+    '429',
+    'rate limit',
+    '500',
+    '502',
+    '503',
+    '504',
+    'overloaded',
+    'timeout',
+    'timed out',
+    'connection',
+    'server error',
+    'temporarily unavailable',
+  ] as const;
+
   private readonly resolvedProvider: ResolvedProvider;
   private readonly providerFactory: ProviderFactory;
 
@@ -97,6 +114,76 @@ export class LiteLLMProvider {
    * 发送对话请求。
    */
   async chat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    return await this.runChat(params);
+  }
+
+  /**
+   * 对瞬态错误执行指数退避重试。
+   */
+  async chatWithRetry(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    for (const [index, delayMs] of LiteLLMProvider.CHAT_RETRY_DELAYS_MS.entries()) {
+      const response = await this.safeRunChat(params);
+      if (response.finishReason !== 'error' || !LiteLLMProvider.isTransientError(response.content)) {
+        return response;
+      }
+
+      logWarn({
+        module: 'providers.litellm_provider',
+        action: 'retry_transient_error',
+        detail: `provider=${this.resolvedProvider.name} attempt=${index + 1}/${LiteLLMProvider.CHAT_RETRY_DELAYS_MS.length} waitMs=${delayMs}`,
+      });
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, delayMs);
+      });
+    }
+
+    return await this.safeRunChat(params);
+  }
+
+  /**
+   * 向记忆归档逻辑暴露 prompt token 估算能力。
+   */
+  estimatePromptTokens(
+    messages: Array<{ role: string; content?: unknown }>,
+    tools?: unknown[],
+    _model?: string,
+  ): [number, string] {
+    return [estimatePromptTokens(messages, tools), 'heuristic'];
+  }
+
+  /**
+   * 判断错误文本是否属于可重试的瞬态错误。
+   */
+  private static isTransientError(content: string | null | undefined): boolean {
+    const normalized = (content ?? '').toLowerCase();
+    return LiteLLMProvider.TRANSIENT_ERROR_MARKERS.some((marker) => normalized.includes(marker));
+  }
+
+  /**
+   * 捕获异常并转成统一 error 响应，便于重试逻辑复用。
+   */
+  private async safeRunChat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    try {
+      return await this.runChat(params);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw error;
+      }
+      return {
+        content: `Error calling LLM: ${error instanceof Error ? error.message : 'unknown error'}`,
+        finishReason: 'error',
+        toolCalls: [],
+        usage: null,
+        raw: {},
+      };
+    }
+  }
+
+  /**
+   * 执行一次主适配器调用，必要时回退到 OpenAI-compatible。
+   */
+  private async runChat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
     const primaryAdapter = this.providerFactory.createAdapter(this.resolvedProvider);
     const primaryResult = await primaryAdapter.chat({
       ...params,

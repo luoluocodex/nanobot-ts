@@ -28,6 +28,7 @@ export interface TelegramChannelConfig extends ChannelConfigBase {
   token: string;
   proxy?: string | null;
   replyToMessage: boolean;
+  groupPolicy: 'open' | 'mention';
 }
 
 export interface DiscordChannelConfig extends ChannelConfigBase {
@@ -230,6 +231,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       token: typeof target.token === 'string' ? target.token : '',
       proxy: typeof target.proxy === 'string' || target.proxy === null ? target.proxy : undefined,
       replyToMessage: typeof target.replyToMessage === 'boolean' ? target.replyToMessage : false,
+      groupPolicy: target.groupPolicy === 'open' ? 'open' : 'mention',
     } as ChannelConfigMap[TName];
   }
   if (name === 'discord') {

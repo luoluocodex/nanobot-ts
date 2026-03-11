@@ -13,6 +13,27 @@ import {
   type PathResolveOptions,
 } from './paths.js';
 
+interface AssistantMessageBuildOptions {
+  toolCalls?: Array<{
+    id: string;
+    type: 'function';
+    function: {
+      name: string;
+      arguments: string | Record<string, unknown>;
+    };
+  }> | undefined;
+  reasoningContent?: string | null | undefined;
+  thinkingBlocks?: Array<Record<string, unknown>> | undefined;
+}
+
+interface PromptTokenEstimator {
+  estimatePromptTokens?: (
+    messages: Array<{ role: string; content?: unknown }>,
+    tools?: unknown[],
+    model?: string,
+  ) => [number, string] | { tokens: number; source?: string } | null | undefined;
+}
+
 /**
  * 获取 `~/.nanobot` 数据目录，并确保目录存在。
  */
@@ -110,6 +131,141 @@ export function truncateString(input: string, maxLen = 100, suffix = '...'): str
  */
 export function safeFilename(name: string): string {
   return name.replace(/[<>:"/\\|?*]/g, '_').trim();
+}
+
+/**
+ * 构造 provider-safe assistant 消息，统一保留 tool_calls 与 reasoning 字段。
+ */
+export function buildAssistantMessage(
+  content: string | null | undefined,
+  options: AssistantMessageBuildOptions = {},
+): {
+  role: 'assistant';
+  content: string | null;
+  tool_calls?: AssistantMessageBuildOptions['toolCalls'];
+  reasoning_content?: string;
+  thinking_blocks?: Array<Record<string, unknown>>;
+} {
+  const message: {
+    role: 'assistant';
+    content: string | null;
+    tool_calls?: AssistantMessageBuildOptions['toolCalls'];
+    reasoning_content?: string;
+    thinking_blocks?: Array<Record<string, unknown>>;
+  } = {
+    role: 'assistant',
+    content: content ?? '',
+  };
+
+  if (options.toolCalls && options.toolCalls.length > 0) {
+    message.tool_calls = options.toolCalls;
+  }
+  if (typeof options.reasoningContent === 'string') {
+    message.reasoning_content = options.reasoningContent;
+  }
+  if (options.thinkingBlocks && options.thinkingBlocks.length > 0) {
+    message.thinking_blocks = options.thinkingBlocks;
+  }
+
+  return message;
+}
+
+function estimateTextTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
+}
+
+function stringifyTokenPart(value: unknown): string {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value === null || value === undefined) {
+    return '';
+  }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+/**
+ * 估算整条 prompt 的 token 数。
+ *
+ * 说明：
+ * 1. 当前 TS 版本没有强绑 tokenizer 依赖，先采用长度启发式估算。
+ * 2. 估算只用于触发归档阈值，不用于计费。
+ */
+export function estimatePromptTokens(
+  messages: Array<{ role: string; content?: unknown }>,
+  tools?: unknown[],
+): number {
+  const parts: string[] = [];
+  for (const message of messages) {
+    parts.push(message.role);
+    parts.push(stringifyTokenPart(message.content));
+  }
+  if (tools && tools.length > 0) {
+    parts.push(stringifyTokenPart(tools));
+  }
+  return estimateTextTokens(parts.join('\n'));
+}
+
+/**
+ * 估算单条持久化消息贡献的 token 数。
+ */
+export function estimateMessageTokens(message: Record<string, unknown>): number {
+  const parts: string[] = [];
+  for (const key of ['role', 'content', 'name', 'tool_call_id', 'tool_calls', 'reasoning_content', 'thinking_blocks']) {
+    if (key in message) {
+      parts.push(stringifyTokenPart(message[key]));
+    }
+  }
+  const payload = parts.join('\n').trim();
+  return payload ? estimateTextTokens(payload) : 1;
+}
+
+/**
+ * 先尝试调用 provider 自带计数器，再回退到本地启发式估算。
+ */
+export function estimatePromptTokensChain(
+  provider: PromptTokenEstimator,
+  messages: Array<{ role: string; content?: unknown }>,
+  tools?: unknown[],
+  model?: string,
+): { tokens: number; source: string } {
+  const counter = provider.estimatePromptTokens;
+  if (typeof counter === 'function') {
+    try {
+      const result = counter(messages, tools, model);
+      if (Array.isArray(result) && typeof result[0] === 'number') {
+        return {
+          tokens: Math.max(0, Math.trunc(result[0])),
+          source: typeof result[1] === 'string' && result[1] ? result[1] : 'provider_counter',
+        };
+      }
+      if (
+        result &&
+        typeof result === 'object' &&
+        typeof (result as { tokens?: unknown }).tokens === 'number'
+      ) {
+        return {
+          tokens: Math.max(0, Math.trunc((result as { tokens: number }).tokens)),
+          source:
+            typeof (result as { source?: unknown }).source === 'string' &&
+            (result as { source?: string }).source
+              ? (result as { source: string }).source
+              : 'provider_counter',
+        };
+      }
+    } catch {
+      // provider 计数失败时静默回退到本地估算，避免影响主流程。
+    }
+  }
+
+  return {
+    tokens: estimatePromptTokens(messages, tools),
+    source: 'heuristic',
+  };
 }
 
 /**

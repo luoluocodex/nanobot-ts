@@ -11,7 +11,8 @@ describe('config compatibility', () => {
     expect(config.agents.defaults.provider).toBe('auto');
     expect(config.agents.defaults.temperature).toBe(0.1);
     expect(config.agents.defaults.maxToolIterations).toBe(40);
-    expect(config.agents.defaults.memoryWindow).toBe(100);
+    expect(config.agents.defaults.contextWindowTokens).toBe(65_536);
+    expect(config.agents.defaults.memoryWindow).toBeUndefined();
     expect(config.agents.defaults.reasoningEffort).toBeNull();
     expect(config.tools.restrictToWorkspace).toBe(false);
     expect(config.tools.exec.pathAppend).toBe('');
@@ -31,6 +32,7 @@ describe('config compatibility', () => {
     expect(config.channels.feishu.reactEmoji).toBe('THUMBSUP');
     expect(config.channels.telegram.allowFrom).toEqual([]);
     expect(config.channels.telegram.replyToMessage).toBe(false);
+    expect(config.channels.telegram.groupPolicy).toBe('mention');
     expect(config.channels.whatsapp.bridgeToken).toBe('');
     expect(config.channels.matrix.homeserver).toBe('https://matrix.org');
     expect(config.channels.matrix.e2eeEnabled).toBe(true);

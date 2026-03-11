@@ -1,5 +1,5 @@
 import { ensureDir } from '../utils/fs.js';
-import { parseSessionKeySafe } from '../utils/helpers.js';
+import { buildAssistantMessage, parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../providers/index.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
@@ -12,6 +12,7 @@ import {
 } from '../tools/index.js';
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import { ContextBuilder, type ConversationHistoryItem } from './context.js';
+import { MemoryConsolidator } from './memory.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 /**
@@ -31,10 +32,11 @@ export class AgentLoop {
   private readonly providerFactory: ProviderFactory;
   private readonly fetchImpl: typeof fetch;
   private readonly maxToolIterations: number;
-  private readonly memoryWindow: number;
+  private readonly contextWindowTokens: number;
   private readonly publishOutbound: AgentLoopOptions['publishOutbound'];
   private readonly subagentManager: SubagentManager;
   private readonly contextBuilder: ContextBuilder;
+  private readonly memoryConsolidator: MemoryConsolidator;
 
   /**
    * 初始化 AgentLoop。
@@ -62,7 +64,7 @@ export class AgentLoop {
         mcpServers: this.config.tools.mcpServers,
       });
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
-    this.memoryWindow = this.config.agents.defaults.memoryWindow;
+    this.contextWindowTokens = this.config.agents.defaults.contextWindowTokens;
     if (options.contextBuilder) {
       this.contextBuilder = options.contextBuilder;
     } else if (options.memoryStore || options.skillsLoader) {
@@ -89,6 +91,31 @@ export class AgentLoop {
           await this.handleSubagentCompletion(completion);
         },
       });
+    const consolidationProvider = new LiteLLMProvider({
+      resolvedProvider:
+        this.providerRegistry.resolve(this.config.agents.defaults.model) ?? {
+          name: 'openai',
+          logicalName: 'openai',
+          model: this.config.agents.defaults.model,
+          resolvedModel: this.config.agents.defaults.model,
+          apiKey: '',
+          headers: {},
+          configKey: 'openai',
+          source: 'fallback',
+          providerKind: 'openai_compat',
+          settings: {},
+        },
+      providerFactory: this.providerFactory,
+    });
+    this.memoryConsolidator = new MemoryConsolidator({
+      workspacePath: this.workspacePath,
+      provider: consolidationProvider,
+      model: this.config.agents.defaults.model,
+      sessions: this.sessionManager,
+      contextWindowTokens: this.contextWindowTokens,
+      buildMessages: async ({ history, sessionKey }) => await this.buildConversationMessages(history, sessionKey),
+      getToolDefinitions: () => this.toolRegistry.getDefinitions(),
+    });
   }
 
   /**
@@ -171,9 +198,10 @@ export class AgentLoop {
 
     const provider = this.createProvider(resolvedProvider);
     try {
-      const response = await provider.chat({
+      await this.memoryConsolidator.maybeConsolidateByTokens(session);
+      const response = await provider.chatWithRetry({
         model: resolvedProvider.model,
-        messages: await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey),
+        messages: await this.buildConversationMessages(session.getHistory(0), sessionKey),
         maxTokens: this.config.agents.defaults.maxTokens,
         temperature: this.config.agents.defaults.temperature,
         reasoningEffort: this.config.agents.defaults.reasoningEffort,
@@ -182,8 +210,11 @@ export class AgentLoop {
       session.addMessage('assistant', content, {
         provider: resolvedProvider.logicalName,
         finishReason: response.finishReason ?? 'stop',
+        reasoning_content: response.reasoningContent ?? undefined,
+        thinking_blocks: response.thinkingBlocks ?? undefined,
       });
       await this.sessionManager.save(session);
+      await this.memoryConsolidator.maybeConsolidateByTokens(session);
       return content;
     } catch (error) {
       // 模型调用异常时仍返回可读 fallback，避免用户侧“无响应”。
@@ -299,7 +330,8 @@ export class AgentLoop {
     const session = await this.sessionManager.getOrCreate(sessionKey);
     session.addMessage('user', input);
 
-    const conversationMessages = await this.buildConversationMessages(session.getHistory(this.memoryWindow), sessionKey);
+    await this.memoryConsolidator.maybeConsolidateByTokens(session);
+    const conversationMessages = await this.buildConversationMessages(session.getHistory(0), sessionKey);
     const toolDefinitions = this.toolRegistry.getDefinitions();
     const toolTraces: AgentToolCallTrace[] = [];
 
@@ -338,7 +370,7 @@ export class AgentLoop {
 
       let response;
       try {
-        response = await provider.chat({
+        response = await provider.chatWithRetry({
           model: resolvedProvider.model,
           messages: conversationMessages,
           tools: toolDefinitions,
@@ -387,8 +419,11 @@ export class AgentLoop {
         session.addMessage('assistant', finalContent, {
           provider: resolvedProvider.logicalName,
           finishReason,
+          reasoning_content: response.reasoningContent ?? undefined,
+          thinking_blocks: response.thinkingBlocks ?? undefined,
         });
         await this.sessionManager.save(session);
+        await this.memoryConsolidator.maybeConsolidateByTokens(session);
         return {
           content: finalContent,
           sessionKey,
@@ -400,10 +435,8 @@ export class AgentLoop {
         };
       }
 
-      conversationMessages.push({
-        role: 'assistant',
-        content: response.content,
-        tool_calls: response.toolCalls.map((item) => ({
+      const assistantToolCallMessage = buildAssistantMessage(response.content, {
+        toolCalls: response.toolCalls.map((item) => ({
           id: item.id,
           type: 'function',
           function: {
@@ -411,6 +444,16 @@ export class AgentLoop {
             arguments: item.rawArguments,
           },
         })),
+        reasoningContent: response.reasoningContent ?? null,
+        thinkingBlocks: response.thinkingBlocks,
+      }) as OpenAICompatMessage;
+      conversationMessages.push(assistantToolCallMessage);
+      session.addMessage('assistant', response.content, {
+        provider: resolvedProvider.logicalName,
+        finishReason: response.finishReason ?? 'tool_calls',
+        tool_calls: assistantToolCallMessage.tool_calls,
+        reasoning_content: assistantToolCallMessage.reasoning_content,
+        thinking_blocks: assistantToolCallMessage.thinking_blocks,
       });
 
       for (const toolCall of response.toolCalls) {
@@ -470,7 +513,7 @@ export class AgentLoop {
         }
         // 工具结果同时写入 session 与当前对话上下文，保持一致性。
         session.addMessage('tool', toolContent, {
-          tool_name: toolCall.name,
+          name: toolCall.name,
           tool_call_id: toolCall.id,
         });
 
@@ -497,6 +540,7 @@ export class AgentLoop {
     });
     session.addMessage('assistant', finalContent, { finishReason });
     await this.sessionManager.save(session);
+    await this.memoryConsolidator.maybeConsolidateByTokens(session);
     return {
       content: finalContent,
       sessionKey,

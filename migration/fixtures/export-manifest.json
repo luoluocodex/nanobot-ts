@@ -1,8 +1,8 @@
 {
-  "exportedAt": "2026-02-28T02:22:49.547Z",
+  "exportedAt": "2026-03-11T07:35:38.234Z",
   "upstream": {
     "repo": "HKUDS/nanobot",
-    "ref": "a4d95fd064aedbaf57e79e0773ae1e080088562e"
+    "ref": "82f4607b99818d3c785b7f2b540d6044bb06b4cc"
   },
   "fixtures": [
     "upstream-workspace/**/*",

@@ -9,10 +9,23 @@ import { resolveWorkspacePath } from '../../utils/paths.js';
 const EXIT_COMMANDS = new Set(['exit', 'quit', '/exit', '/quit', ':q']);
 
 /**
+ * 对旧配置中的 `memoryWindow` 发出弃用提示。
+ */
+function printDeprecatedMemoryWindowNotice(memoryWindow: number | null | undefined): void {
+  if (memoryWindow === undefined || memoryWindow === null) {
+    return;
+  }
+  console.warn(
+    'Hint: detected deprecated agents.defaults.memoryWindow; runtime now uses agents.defaults.contextWindowTokens.',
+  );
+}
+
+/**
  * 执行单轮 agent 请求。
  */
 async function runSingleMessage(message: string, sessionKey: string): Promise<void> {
   const loaded = await loadConfig();
+  printDeprecatedMemoryWindowNotice(loaded.config.agents.defaults.memoryWindow);
   const workspacePath = resolveWorkspacePath(loaded.config.agents.defaults.workspace);
   const agentLoop = new AgentLoop({
     config: loaded.config,
@@ -27,6 +40,7 @@ async function runSingleMessage(message: string, sessionKey: string): Promise<vo
  */
 async function runInteractive(sessionKey: string): Promise<void> {
   const loaded = await loadConfig();
+  printDeprecatedMemoryWindowNotice(loaded.config.agents.defaults.memoryWindow);
   const workspacePath = resolveWorkspacePath(loaded.config.agents.defaults.workspace);
   const agentLoop = new AgentLoop({
     config: loaded.config,

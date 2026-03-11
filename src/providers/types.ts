@@ -172,6 +172,8 @@ export interface OpenAICompatChatResult {
   content: string;
   finishReason: string | null;
   toolCalls: NormalizedToolCall[];
+  reasoningContent?: string | null | undefined;
+  thinkingBlocks?: Array<Record<string, unknown>> | undefined;
   usage: {
     promptTokens: number;
     completionTokens: number;

@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 
 import { createDefaultConfig } from '../../src/config/schema.js';
-import { OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
+import { LiteLLMProvider, OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
 
 describe('provider registry compatibility', () => {
   test('detects openrouter by api key prefix and marks native kind', () => {
@@ -258,5 +258,99 @@ describe('openai compatible client', () => {
     expect(result.toolCalls[0]?.name).toBe('search');
     expect(result.toolCalls[0]?.arguments).toEqual({ query: 'nanobot' });
     expect(result.usage?.totalTokens).toBe(15);
+  });
+
+  test('preserves reasoning fields from OpenAI-compatible responses', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '',
+                reasoning_content: 'need careful analysis',
+                thinking_blocks: [{ type: 'reasoning', text: 'step-1' }],
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const client = new OpenAICompatClient({
+      baseURL: 'https://api.example.com/v1',
+      headers: {
+        Authorization: 'Bearer test',
+        'Content-Type': 'application/json',
+      },
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.chat({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+
+    expect(result.reasoningContent).toBe('need careful analysis');
+    expect(result.thinkingBlocks).toEqual([{ type: 'reasoning', text: 'step-1' }]);
+  });
+});
+
+describe('provider retry compatibility', () => {
+  test('retries transient errors with exponential backoff', async () => {
+    const provider = new LiteLLMProvider({
+      apiKey: 'test-key',
+      apiBase: 'https://api.example.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockImplementationOnce(async () => {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: { content: 'Error calling LLM: 429 rate limit' },
+                  finish_reason: 'error',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        })
+        .mockImplementationOnce(async () => {
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: { content: 'ok after retry' },
+                  finish_reason: 'stop',
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }),
+    });
+
+    const sleepSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: TimerHandler) => {
+      if (typeof fn === 'function') {
+        fn();
+      }
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    }) as typeof setTimeout);
+
+    try {
+      const result = await provider.chatWithRetry({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: 'hello' }],
+      });
+
+      expect(result.content).toBe('ok after retry');
+      expect(sleepSpy).toHaveBeenCalled();
+    } finally {
+      sleepSpy.mockRestore();
+    }
   });
 });

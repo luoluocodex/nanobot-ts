@@ -26,7 +26,7 @@ fi
 printf "  %-16s %5s lines\n" "(root)" "$root"
 
 echo ""
-total=$(find src -name "*.ts" ! -path "*/channels/*" ! -path "*/cli/*" ! -path "*/providers/*" -exec cat {} + | wc -l)
+total=$(find src -name "*.ts" ! -path "*/channels/*" ! -path "*/cli/*" ! -path "*/providers/*" ! -path "*/skills/*" -exec cat {} + | wc -l)
 echo "  Core total:     $total lines"
 echo ""
-echo "  (excludes: channels/, cli/, providers/)"
+echo "  (excludes: channels/, cli/, providers/, skills/)"

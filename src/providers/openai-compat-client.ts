@@ -12,6 +12,8 @@ interface OpenAIChatCompletionChoice {
   message?: {
     content?: string | null;
     tool_calls?: OpenAICompatToolCall[];
+    reasoning_content?: string | null;
+    thinking_blocks?: Array<Record<string, unknown>>;
   };
   delta?: {
     content?: string;
@@ -195,6 +197,8 @@ export class OpenAICompatClient {
       content,
       finishReason: choice?.finish_reason ?? null,
       toolCalls,
+      reasoningContent: choice?.message?.reasoning_content ?? null,
+      thinkingBlocks: Array.isArray(choice?.message?.thinking_blocks) ? choice?.message?.thinking_blocks : undefined,
       usage: data.usage
         ? {
             promptTokens: data.usage.prompt_tokens ?? 0,

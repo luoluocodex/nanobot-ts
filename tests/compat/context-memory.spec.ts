@@ -4,7 +4,8 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { ContextBuilder, MemoryStore } from '../../src/agent/index.js';
+import { ContextBuilder, MemoryConsolidator, MemoryStore } from '../../src/agent/index.js';
+import { SessionManager } from '../../src/session/index.js';
 import { ensureDir } from '../../src/utils/fs.js';
 
 const tempDirs: string[] = [];
@@ -98,5 +99,64 @@ describe('agent context and memory compatibility', () => {
       tool_call_id: 'call_legacy',
       name: 'filesystem',
     });
+  });
+
+  test('memory consolidator archives old messages by token window and advances lastConsolidated', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-memory-consolidator-'));
+    tempDirs.push(workspace);
+
+    const sessionManager = new SessionManager(workspace, { homeDir: workspace });
+    const session = await sessionManager.getOrCreate('telegram:memory');
+    session.addMessage('user', 'x'.repeat(220));
+    session.addMessage('assistant', 'reply 1');
+    session.addMessage('user', 'y'.repeat(220));
+    session.addMessage('assistant', 'reply 2');
+    await sessionManager.save(session);
+
+    const consolidator = new MemoryConsolidator({
+      workspacePath: workspace,
+      provider: {
+        async chatWithRetry() {
+          return {
+            content: '',
+            finishReason: 'tool_calls',
+            toolCalls: [
+              {
+                id: 'call_memory',
+                name: 'save_memory',
+                rawArguments:
+                  '{"history_entry":"[2026-03-11 10:00] archived turn","memory_update":"remembered fact"}',
+                arguments: {
+                  history_entry: '[2026-03-11 10:00] archived turn',
+                  memory_update: 'remembered fact',
+                },
+              },
+            ],
+            usage: null,
+            raw: {},
+          };
+        },
+        estimatePromptTokens() {
+          return [1000, 'test'];
+        },
+      } as never,
+      model: 'gpt-4o-mini',
+      sessions: sessionManager,
+      contextWindowTokens: 200,
+      buildMessages: async ({ history }) =>
+        history.map((message) => ({
+          role: message.role as 'user' | 'assistant' | 'tool' | 'system',
+          content: message.content,
+        })),
+      getToolDefinitions: () => [],
+    });
+
+    await consolidator.maybeConsolidateByTokens(session);
+
+    expect(session.lastConsolidated).toBeGreaterThan(0);
+    const memoryFile = await readFile(path.join(workspace, 'memory', 'MEMORY.md'), 'utf8');
+    const historyFile = await readFile(path.join(workspace, 'memory', 'HISTORY.md'), 'utf8');
+    expect(memoryFile).toContain('remembered fact');
+    expect(historyFile).toContain('archived turn');
   });
 });

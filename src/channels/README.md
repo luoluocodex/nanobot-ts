@@ -8,11 +8,11 @@
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
 - allowFrom 安全语义：deny-by-default（空列表拒绝），`["*"]` 才表示全量放行。
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
-- Telegram：HTTP 发送 + long polling 入站 + 媒体下载 + 语音转写（可选 Groq）。
+- Telegram：HTTP 发送 + long polling 入站 + 媒体下载 + 语音转写（可选 Groq）+ `groupPolicy` 群聊 mention/reply gating。
 - Discord：REST 发送 + Gateway 入站 + 附件下载 + 音频转写（可选 Groq）。
 - Feishu：OpenAPI 发送 + 官方 Node SDK `WSClient` 长连接入站。
 - WhatsApp：bridge WebSocket 入站/出站双向链路。
-- DingTalk：Stream SDK 入站 + OpenAPI 出站。
+- DingTalk：Stream SDK 入站 + OpenAPI 出站，支持语音识别文本回退。
 - Email：IMAP 轮询入站 + SMTP 出站。
 - Mochat/Slack/QQ/Matrix：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
 - 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
@@ -28,4 +28,4 @@
 - `getChannelConfig()`
 
 ## Keywords
-telegram, discord, feishu, whatsapp, mochat, dingtalk, slack, qq, matrix, email, long polling, websocket, imap, smtp, media pipeline, transcription, allowFrom, channel manager, inbound outbound
+telegram, discord, feishu, whatsapp, mochat, dingtalk, slack, qq, matrix, email, long polling, websocket, imap, smtp, media pipeline, transcription, group policy, voice recognition, allowFrom, channel manager, inbound outbound
