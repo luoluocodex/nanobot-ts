@@ -138,6 +138,8 @@ gateway_ws:
     - "channel"
     - "chatId"
     - "content"
+  outbound_optional_fields:
+    - "media[]"
   heartbeat_required_fields:
     - "intervalMs"
     - "serverTime"
@@ -161,6 +163,8 @@ message_bus:
     - "channel"
     - "chatId"
     - "content"
+  outbound_optional_fields:
+    - "media[]"
 
 channels:
   required:

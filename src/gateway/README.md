@@ -7,7 +7,7 @@
 - 定义网关四类事件：`inbound_message`、`outbound_message`、`heartbeat`、`error`。
 - 启动 WebSocket 服务并接入 `MessageBus`。
 - 校验客户端入站 payload（含可选 `media` 字段），错误时返回统一错误契约（`code/type/message/details`）。
-- 将 bus 的出站消息广播为网关 `outbound_message` 事件。
+- 将 bus 的出站消息广播为网关 `outbound_message` 事件，并透传可选附件路径数组。
 - 周期性发送 `heartbeat` 事件。
 
 ## 关键函数

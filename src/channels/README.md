@@ -14,7 +14,8 @@
 - WhatsApp：bridge WebSocket 入站/出站双向链路。
 - DingTalk：Stream SDK 入站 + OpenAPI 出站，支持语音识别文本回退。
 - Email：IMAP 轮询入站 + SMTP 出站。
-- Mochat/Slack/QQ/Matrix：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
+- Matrix：补齐 typing 保活、群策略、线程 metadata、媒体下载/上传、E2EE 附件路径与 Markdown HTML 清洗语义；真实 SDK 通过注入客户端接线。
+- Mochat/Slack/QQ：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
 - 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
 - 媒体目录改为实例级 runtime 路径（随 config 路径变化），支持多实例隔离。
 - 统一收敛为“收消息 -> agent -> 回消息”闭环。

@@ -333,7 +333,7 @@ scopes:
           - "src/channels/types.ts"
         state: done
         diff_type: runtime_wrapper
-        note: "Matrix lifecycle/config routing aligned first; full protocol/e2ee semantics remain a follow-up parity task"
+        note: "Matrix typing/media/thread/markdown semantics are aligned through an injected client contract; live SDK docking remains optional runtime glue"
       - upstream: "nanobot/channels/dingtalk.py"
         ts:
           - "src/channels/dingtalk.ts"
@@ -614,7 +614,7 @@ scopes:
   - scope: release_and_ci
     upstream_root: "repo-root"
     ts_root: "repo-root"
-    status: blocked
+    status: done
     file_map:
       - upstream: "Dockerfile"
         ts:
@@ -725,12 +725,10 @@ scopes:
         note: "Heartbeat service edge-case matrix is only partially covered in TS tests"
       - upstream: "tests/test_matrix_channel.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
-        diff_type: runtime_wrapper
-        severity: blocking
-        target_date: 2026-03-20
-        note: "Matrix runtime wrapper exists, but protocol/e2ee parity tests are not ported"
+          - "tests/compat/matrix-channel.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Matrix lifecycle, typing, thread, media upload/download, E2EE attachment and markdown sanitizer semantics are covered in dedicated Vitest parity cases"
       - upstream: "tests/test_memory_consolidation_types.py"
         ts:
           - "tests/compat/context-memory.spec.ts"

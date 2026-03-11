@@ -66,7 +66,7 @@
 1. 仍存在部分目录与文件命名未 1:1 对齐，需要补齐映射与命名收敛。
 2. 仍存在部分上游文件尚未在 TS 侧建立直接对应，需要在 `migration/file-map.yml` 显式标记 `missing` 并补计划。
 3. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
-4. `nanobot/channels/matrix.py` 已纳入 TS runtime wrapper 映射，仍需继续补齐 Matrix 原生协议细节与 E2EE 语义。
+4. `nanobot/channels/matrix.py` 已补齐 typing/media/thread/markdown compat 语义；后续重点转为真实 SDK 对接与联机回归。
 
 ## 5. 执行清单（按结果收敛，不按历史阶段）
 
