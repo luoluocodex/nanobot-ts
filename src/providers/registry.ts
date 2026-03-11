@@ -97,8 +97,8 @@ const PROVIDER_SPECS: ProviderSpec[] = [
   {
     name: 'openaiCodex',
     logicalName: 'openai_codex',
-    providerKind: 'openai_compat',
-    keywords: ['openai-codex'],
+    providerKind: 'openai_codex',
+    keywords: ['openai-codex', 'openai_codex'],
     defaultApiBase: 'https://chatgpt.com/backend-api',
     detectByApiBaseKeyword: 'codex',
     isOAuth: true,
@@ -170,7 +170,7 @@ function isConfiguredProvider(entry: ProviderConfigEntry | undefined, spec?: Pro
   const apiBase = typeof entry.apiBase === 'string' ? entry.apiBase.trim() : '';
 
   if (spec?.isOAuth) {
-    return apiKey.length > 0 || apiBase.length > 0;
+    return true;
   }
   if (spec?.name === 'custom') {
     return apiKey.length > 0 || apiBase.length > 0;
@@ -215,6 +215,13 @@ function buildHeaders(entry: ProviderConfigEntry): Record<string, string> {
   return headers;
 }
 
+function normalizeProviderToken(input: string): string {
+  return input
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/-/g, '_')
+    .toLowerCase();
+}
+
 function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
   return config.providers[key] as ProviderConfigEntry | undefined;
 }
@@ -228,6 +235,9 @@ function normalizeModelForKind(spec: ProviderSpec, model: string): string {
   }
   if (spec.providerKind === 'gemini_vertex') {
     return model.replace(/^gemini\//, '');
+  }
+  if (spec.providerKind === 'openai_codex') {
+    return model.replace(/^openai[-_]codex\//, '');
   }
   return applyLitellmModelRules(spec, model);
 }
@@ -290,6 +300,27 @@ export class ProviderRegistry {
 
   private resolveModel(model?: string): string {
     return model ?? this.getDefaultModel();
+  }
+
+  private resolveByExplicitPrefix(model: string): ResolvedProvider | null {
+    const slashIndex = model.indexOf('/');
+    if (slashIndex <= 0) {
+      return null;
+    }
+
+    const prefix = normalizeProviderToken(model.slice(0, slashIndex));
+    for (const spec of PROVIDER_SPECS) {
+      const entry = getProviderEntry(this.config, spec.name);
+      if (!isConfiguredProvider(entry, spec)) {
+        continue;
+      }
+      if (prefix !== normalizeProviderToken(spec.logicalName) && prefix !== normalizeProviderToken(spec.name)) {
+        continue;
+      }
+      return this.toResolvedProvider(spec, entry, model, 'model_match');
+    }
+
+    return null;
   }
 
   private toResolvedProvider(
@@ -417,6 +448,9 @@ export class ProviderRegistry {
       if (!spec) {
         continue;
       }
+      if (spec.isOAuth) {
+        continue;
+      }
 
       const entry = getProviderEntry(this.config, key);
       if (!isConfiguredProvider(entry, spec)) {
@@ -427,6 +461,9 @@ export class ProviderRegistry {
     }
 
     for (const spec of PROVIDER_SPECS) {
+      if (spec.isOAuth) {
+        continue;
+      }
       const entry = getProviderEntry(this.config, spec.name);
       if (!isConfiguredProvider(entry, spec)) {
         continue;
@@ -442,6 +479,16 @@ export class ProviderRegistry {
    */
   resolve(model?: string): ResolvedProvider | null {
     const resolvedModel = this.resolveModel(model);
+
+    const explicitPrefix = this.resolveByExplicitPrefix(resolvedModel);
+    if (explicitPrefix) {
+      logInfo({
+        module: 'providers.registry',
+        action: 'resolve_provider',
+        detail: `name=${explicitPrefix.name} source=${explicitPrefix.source}`,
+      });
+      return explicitPrefix;
+    }
 
     const localGateway = this.resolveLocalGateway(resolvedModel);
     if (localGateway) {

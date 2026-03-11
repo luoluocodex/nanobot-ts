@@ -9,6 +9,7 @@
 - `gateway`：启动 WebSocket 网关并桥接 bus/channels/agent/cron/heartbeat。
 - `channels status`：查看多通道启用与 allowFrom 状态。
 - `channels simulate`：模拟入站消息验证通道闭环（支持媒体 JSON）。
+- `provider login`：执行 OAuth provider 登录并写入兼容 token store。
 - `cron`：管理调度任务（`list/add/remove/enable/run`）。
 - `status`：输出当前配置、workspace 与 provider 解析结果。
 
@@ -17,8 +18,9 @@
 - `registerAgentCommand()`
 - `registerGatewayCommand()`
 - `registerChannelsCommand()`
+- `registerProviderCommand()`
 - `registerCronCommand()`
 - `registerStatusCommand()`
 
 ## Keywords
-command handlers, agent loop, gateway websocket, channels status, channels simulate, cron schedule, provider resolve
+command handlers, agent loop, gateway websocket, channels status, channels simulate, provider login, cron schedule, provider resolve

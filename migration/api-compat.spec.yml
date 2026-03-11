@@ -106,6 +106,14 @@ provider_resolve:
     - "project"
     - "location"
 
+provider_oauth:
+  token_store_compat:
+    openai_codex:
+      env_override: "OAUTH_CLI_KIT_TOKEN_PATH"
+      default_path_linux: "~/.local/share/oauth-cli-kit/auth/codex.json"
+      import_paths:
+        - "~/.codex/auth.json"
+
 gateway_ws:
   must_preserve_event_schema: true
   required_events:

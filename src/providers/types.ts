@@ -37,6 +37,7 @@ export type ProviderKind =
   | 'gemini_vertex'
   | 'volcengine'
   | 'azure_openai'
+  | 'openai_codex'
   | 'openai_compat';
 
 /**
@@ -109,7 +110,7 @@ export interface ResolvedProvider {
  */
 export interface OpenAICompatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content?: string | null;
+  content?: string | Array<Record<string, unknown>> | null;
   name?: string;
   tool_call_id?: string;
   tool_calls?: OpenAICompatToolCall[];

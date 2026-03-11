@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
 import {
   AnthropicAdapter,
+  OpenAICodexAdapter,
   AzureOpenAIAdapter,
   GeminiVertexAdapter,
   OpenAICompatAdapter,
@@ -60,6 +61,15 @@ function createGenerateTextResult() {
     response: {},
     providerMetadata: {},
   };
+}
+
+function createSseResponse(events: Array<Record<string, unknown>>): Response {
+  const encoder = new TextEncoder();
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+  return new Response(encoder.encode(body), {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  });
 }
 
 describe('provider native adapters', () => {
@@ -244,6 +254,150 @@ describe('provider native adapters', () => {
     expect(body.temperature).toBeUndefined();
     expect(result.content).toBe('azure-ok');
     expect(result.usage?.totalTokens).toBe(15);
+  });
+
+  test('openai codex adapter sends responses payload and parses SSE tool calls', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return createSseResponse([
+        {
+          type: 'response.output_item.added',
+          item: {
+            type: 'function_call',
+            call_id: 'call_prev',
+            id: 'fc_prev',
+            name: 'filesystem',
+            arguments: '',
+          },
+        },
+        {
+          type: 'response.function_call_arguments.delta',
+          call_id: 'call_prev',
+          delta: '{\"path\":\"README.md\"}',
+        },
+        {
+          type: 'response.output_text.delta',
+          delta: 'codex-ok',
+        },
+        {
+          type: 'response.output_item.done',
+          item: {
+            type: 'function_call',
+            call_id: 'call_prev',
+            id: 'fc_prev',
+            name: 'filesystem',
+            arguments: '{\"path\":\"README.md\"}',
+          },
+        },
+        {
+          type: 'response.completed',
+          response: {
+            status: 'completed',
+          },
+        },
+      ]);
+    });
+
+    const adapter = new OpenAICodexAdapter({
+      baseURL: 'https://chatgpt.com/backend-api',
+      defaultModel: 'openai-codex/gpt-5.1-codex',
+      fetchImpl: fetchMock,
+      tokenProvider: async () => ({
+        access: 'codex-access-token',
+        refresh: 'codex-refresh-token',
+        expires: Date.now() + 60_000,
+        accountId: 'acct_test',
+      }),
+    });
+
+    const result = await adapter.chat({
+      messages: [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'hello' },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            {
+              id: 'call_old|fc_old',
+              type: 'function',
+              function: {
+                name: 'filesystem',
+                arguments: '{\"path\":\"old.md\"}',
+              },
+            },
+          ],
+        },
+        {
+          role: 'tool',
+          name: 'filesystem',
+          tool_call_id: 'call_old|fc_old',
+          content: '{\"ok\":true}',
+        },
+      ],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            description: 'read file',
+            parameters: {
+              type: 'object',
+              properties: {
+                path: { type: 'string' },
+              },
+            },
+          },
+        },
+      ],
+      reasoningEffort: 'medium',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe('https://chatgpt.com/backend-api/codex/responses');
+    expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'authorization')).toBe(
+      'Bearer codex-access-token',
+    );
+    expect(readHeaderValue(init?.headers as HeadersInit | undefined, 'chatgpt-account-id')).toBe('acct_test');
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      model?: string;
+      instructions?: string;
+      input?: Array<Record<string, unknown>>;
+      reasoning?: { effort?: string };
+      tools?: Array<Record<string, unknown>>;
+    };
+    expect(body.model).toBe('gpt-5.1-codex');
+    expect(body.instructions).toBe('system prompt');
+    expect(body.reasoning?.effort).toBe('medium');
+    expect(Array.isArray(body.tools)).toBe(true);
+    expect(body.input).toEqual([
+      {
+        role: 'user',
+        content: [{ type: 'input_text', text: 'hello' }],
+      },
+      {
+        type: 'function_call',
+        id: 'fc_old',
+        call_id: 'call_old',
+        name: 'filesystem',
+        arguments: '{\"path\":\"old.md\"}',
+      },
+      {
+        type: 'function_call_output',
+        call_id: 'call_old',
+        output: '{\"ok\":true}',
+      },
+    ]);
+    expect(result.content).toBe('codex-ok');
+    expect(result.finishReason).toBe('stop');
+    expect(result.toolCalls).toEqual([
+      {
+        id: 'call_prev|fc_prev',
+        name: 'filesystem',
+        rawArguments: '{\"path\":\"README.md\"}',
+        arguments: { path: 'README.md' },
+      },
+    ]);
   });
 });
 

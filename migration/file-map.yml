@@ -45,11 +45,12 @@ scopes:
           - "src/cli/commands/agent.ts"
           - "src/cli/commands/gateway.ts"
           - "src/cli/commands/channels.ts"
+          - "src/cli/commands/provider.ts"
           - "src/cli/commands/cron.ts"
           - "src/cli/commands/status.ts"
         state: done
         diff_type: split
-        note: "Single Python command module split into TS command files"
+        note: "Single Python command module split into TS command files, including OAuth provider login"
       - upstream: "nanobot/cli/__init__.py"
         ts:
           - "src/cli/index.ts"
@@ -91,7 +92,7 @@ scopes:
   - scope: providers
     upstream_root: "nanobot/providers/"
     ts_root: "src/providers/"
-    status: blocked
+    status: done
     file_map:
       - upstream: "nanobot/providers/registry.py"
         ts:
@@ -142,12 +143,13 @@ scopes:
         note: "Azure OpenAI direct adapter with deployment-path endpoint and config/registry wiring"
       - upstream: "nanobot/providers/openai_codex_provider.py"
         ts:
+          - "src/providers/adapters/openai-codex-adapter.ts"
+          - "src/providers/openai-codex-auth.ts"
+          - "src/providers/provider-factory.ts"
           - "src/providers/registry.ts"
-        state: missing
-        diff_type: runtime_wrapper
-        severity: blocking
-        target_date: 2026-03-15
-        note: "OAuth lifecycle and codex-specific API contract not fully implemented yet"
+        state: done
+        diff_type: split
+        note: "Codex Responses API adapter now matches upstream SSE/tool-call semantics and oauth-cli-kit compatible token lifecycle"
       - upstream: "nanobot/providers/__init__.py"
         ts:
           - "src/providers/index.ts"

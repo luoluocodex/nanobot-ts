@@ -7,14 +7,15 @@
 - `ProviderRegistry`：按配置和模型解析 provider，包含网关探测、模型匹配、fallback 规则。
 - `ProviderFactory`：根据解析结果构建具体适配器。
 - `LiteLLMProvider`：统一门面，执行“原生优先 + OpenAI-compatible 兜底”策略，并对瞬态错误执行指数退避重试。
-- 原生适配器：`AzureOpenAIAdapter`、`OpenRouterAdapter`、`AnthropicAdapter`、`GeminiVertexAdapter`、`VolcengineAdapter`。
+- 原生适配器：`AzureOpenAIAdapter`、`OpenRouterAdapter`、`AnthropicAdapter`、`GeminiVertexAdapter`、`VolcengineAdapter`、`OpenAICodexAdapter`。
 - OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`moonshot`。
 - 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`openaiCodex`、`githubCopilot`。
 - 兜底适配器：`OpenAICompatAdapter`。
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现，并透传 `reasoning_content`/`thinking_blocks`。
-- `tool_call_id` 统一收敛为短字母数字格式，降低跨 provider 参数校验失败风险。
+- `tool_call_id` 默认统一收敛为短字母数字格式；`openaiCodex` 为保持 Responses API 回放语义，会保留 `call_id|item_id` 复合 ID。
 - 支持 `reasoningEffort` 透传（OpenAI-compatible 走 `reasoning_effort`，Azure 原生直连支持）。
 - 向 agent 记忆归档路径暴露 prompt token 估算接口。
+- OAuth token 兼容路径：`$OAUTH_CLI_KIT_TOKEN_PATH`、`~/.local/share/oauth-cli-kit/auth/codex.json`，并支持从 `~/.codex/auth.json` 自动导入。
 
 ## 关键类与函数
 - `ProviderRegistry`
@@ -25,6 +26,7 @@
 - `AnthropicAdapter`
 - `GeminiVertexAdapter`
 - `VolcengineAdapter`
+- `OpenAICodexAdapter`
 - `OpenAICompatAdapter`
 
 ## Keywords

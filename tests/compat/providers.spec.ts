@@ -55,6 +55,19 @@ describe('provider registry compatibility', () => {
     expect(resolved?.baseURL).toBe('https://demo-resource.openai.azure.com');
   });
 
+  test('resolves explicit openai-codex prefix before generic openai keyword matching', () => {
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'openai-key';
+
+    const resolved = new ProviderRegistry(config).resolve('openai-codex/gpt-5.1-codex');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('openaiCodex');
+    expect(resolved?.logicalName).toBe('openai_codex');
+    expect(resolved?.providerKind).toBe('openai_codex');
+    expect(resolved?.resolvedModel).toBe('gpt-5.1-codex');
+    expect(resolved?.source).toBe('model_match');
+  });
+
   test('resolves anthropic with native kind without requiring apiBase', () => {
     const config = createDefaultConfig();
     config.providers.anthropic.apiKey = 'anthropic-key';
@@ -127,6 +140,7 @@ describe('provider registry compatibility', () => {
     const config = createDefaultConfig();
     config.providers.vllm.apiKey = 'dummy';
     config.providers.vllm.apiBase = 'https://vllm.example.com/v1';
+    config.providers.openai.apiKey = 'openai-key';
 
     const resolved = new ProviderRegistry(config).resolve('unknown-model');
     expect(resolved).not.toBeNull();
@@ -145,6 +159,16 @@ describe('provider registry compatibility', () => {
     expect(resolved).not.toBeNull();
     expect(resolved?.name).toBe('volcengine');
     expect(resolved?.source).toBe('fallback');
+  });
+
+  test('oauth providers are not selected as generic fallback targets', () => {
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'openai-key';
+
+    const resolved = new ProviderRegistry(config).resolve('unknown-model');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('openai');
+    expect(resolved?.providerKind).toBe('openai_compat');
   });
 });
 
