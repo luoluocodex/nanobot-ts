@@ -165,7 +165,9 @@ export class ChannelManager {
     }
 
     const inbound = adapter.toInbound(this.normalizeInboundPayload(channel, payload));
-    const sessionKey = toSessionKey(inbound);
+    const metadataSessionKey = typeof inbound.metadata.sessionKey === 'string' ? inbound.metadata.sessionKey : '';
+    // 通道可在 metadata 中显式声明线程/话题级 session key，manager 只负责透传而不理解协议细节。
+    const sessionKey = metadataSessionKey || toSessionKey(inbound);
     const agentResult = await this.agentProcessor.processDirect(inbound.content, sessionKey);
 
     const outbound: OutboundMessage = {

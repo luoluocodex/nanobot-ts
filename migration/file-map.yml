@@ -663,12 +663,10 @@ scopes:
         note: "allowFrom deny-by-default and wildcard behavior mapped in channel integration tests"
       - upstream: "tests/test_dingtalk_channel.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
+          - "tests/compat/dingtalk-channel.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-31
-        note: "DingTalk group routing edge cases are not fully ported to TS tests yet"
+        note: "DingTalk group chat routing, group send API selection and voice-recognition fallback are covered in dedicated Vitest cases"
       - upstream: "tests/test_feishu_post_content.py"
         ts:
           - "tests/compat/channels.spec.ts"
@@ -702,11 +700,10 @@ scopes:
       - upstream: "tests/test_telegram_channel.py"
         ts:
           - "tests/compat/channels.spec.ts"
-        state: missing
+          - "tests/compat/telegram-channel.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-31
-        note: "Telegram topic/progress/command regression matrix is only partially covered"
+        note: "Telegram request-layer proxy, topic/progress/reply semantics and groupPolicy mention gating are covered in dedicated Vitest parity cases"
       - upstream: "tests/test_context_prompt_cache.py"
         ts:
           - "tests/compat/context-memory.spec.ts"
@@ -802,12 +799,10 @@ scopes:
         note: "Upstream Python skill-creator scripts are vendored 1:1 into the TS workspace"
       - upstream: "tests/test_slack_channel.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
-        diff_type: runtime_wrapper
-        severity: warning
-        target_date: 2026-03-31
-        note: "Slack runtime wrapper exists, but socket/event parity tests are not ported"
+          - "tests/compat/slack-channel.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Slack outbound thread propagation and DM thread omission are covered in dedicated Vitest cases"
       - upstream: "core_agent_lines.sh"
         ts:
           - "core_agent_lines.sh"

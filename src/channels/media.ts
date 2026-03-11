@@ -2,6 +2,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
+import { withRequestDispatcher } from './http-client.js';
 import { logWarn } from '../utils/logger.js';
 
 function sanitizeFileName(input: string): string {
@@ -51,6 +52,7 @@ export async function downloadMediaFile(options: {
   fileHint: string;
   headers?: Record<string, string>;
   maxBytes?: number;
+  proxy?: string | null | undefined;
 }): Promise<
   | {
       ok: true;
@@ -69,7 +71,7 @@ export async function downloadMediaFile(options: {
   if (options.headers) {
     init.headers = options.headers;
   }
-  const response = await fetch(options.url, init);
+  const response = await fetch(options.url, withRequestDispatcher(init, options.proxy));
 
   if (!response.ok || !response.body) {
     return {

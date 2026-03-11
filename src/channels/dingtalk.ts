@@ -91,25 +91,13 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       return;
     }
 
-    const response = await fetch('https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-acs-dingtalk-access-token': token,
-      },
-      body: JSON.stringify({
-        robotCode: this.config.clientId,
-        userIds: [message.chatId],
-        msgKey: 'sampleMarkdown',
-        msgParam: JSON.stringify({
-          text: message.content,
-          title: 'Nanobot Reply',
-        }),
-      }),
+    const ok = await this.sendBatchMessage(token, message.chatId, 'sampleMarkdown', {
+      text: message.content,
+      title: 'Nanobot Reply',
     });
 
     this.recordSentMessage(message);
-    if (response.ok) {
+    if (ok) {
       logInfo({
         module: 'channels.dingtalk',
         action: 'send_message',
@@ -123,7 +111,7 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       module: 'channels.dingtalk',
       action: 'send_fallback_recorded',
       chatId: message.chatId,
-      detail: `reason=delivery_failed status=${response.status}`,
+      detail: 'reason=delivery_failed',
     });
   }
 
@@ -186,16 +174,81 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       return;
     }
 
+    const conversationType =
+      typeof data.conversationType === 'string'
+        ? data.conversationType
+        : typeof data.conversation_type === 'string'
+          ? data.conversation_type
+          : '';
+    const conversationId =
+      typeof data.conversationId === 'string'
+        ? data.conversationId
+        : typeof data.conversation_id === 'string'
+          ? data.conversation_id
+          : '';
+    const chatId = conversationType === '2' && conversationId ? `group:${conversationId}` : senderId;
+
     await this.publishInbound({
       senderId,
-      chatId: senderId,
+      chatId,
       content,
       metadata: {
         senderName: typeof data.senderNick === 'string' ? data.senderNick : '',
         messageId: payload.headers?.messageId,
         sessionWebhook: data.sessionWebhook,
+        conversationType,
+        conversationId,
+        platform: 'dingtalk',
       },
     });
+  }
+
+  /**
+   * 发送 DingTalk 批量消息，兼容私聊与群聊两条 API 路由。
+   */
+  private async sendBatchMessage(
+    token: string,
+    chatId: string,
+    msgKey: string,
+    msgParam: Record<string, unknown>,
+  ): Promise<boolean> {
+    const headers = {
+      'content-type': 'application/json',
+      'x-acs-dingtalk-access-token': token,
+    };
+    const isGroup = chatId.startsWith('group:');
+    const url = isGroup
+      ? 'https://api.dingtalk.com/v1.0/robot/groupMessages/send'
+      : 'https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend';
+    const body = isGroup
+      ? {
+          robotCode: this.config.clientId,
+          openConversationId: chatId.slice('group:'.length),
+          msgKey,
+          msgParam: JSON.stringify(msgParam),
+        }
+      : {
+          robotCode: this.config.clientId,
+          userIds: [chatId],
+          msgKey,
+          msgParam: JSON.stringify(msgParam),
+        };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      return false;
+    }
+
+    try {
+      const payload = (await response.json()) as { errcode?: unknown };
+      return payload.errcode === undefined || payload.errcode === 0;
+    } catch {
+      return true;
+    }
   }
 
   /**
