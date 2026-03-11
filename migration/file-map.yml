@@ -1,5 +1,5 @@
 version: 2
-baseline_ref: 82f4607b99818d3c785b7f2b540d6044bb06b4cc
+baseline_ref: b957dbc4cf947cfcf05edeb49fe14079e8c06fcb
 updated_at: 2026-03-11
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
@@ -104,7 +104,7 @@ scopes:
           - "src/providers/types.ts"
         state: done
         diff_type: split
-        note: "Provider response/tool-call structures mapped into TypeScript types"
+        note: "Provider response/tool-call structures plus provider-owned generation defaults mapped into TypeScript types/facade"
       - upstream: "nanobot/providers/litellm_provider.py"
         ts:
           - "src/providers/litellm-provider.ts"
@@ -326,6 +326,17 @@ scopes:
           - "src/channels/qq.ts"
         state: done
         diff_type: runtime_wrapper
+      - upstream: "nanobot/channels/wecom.py"
+        ts:
+          - "src/channels/wecom.ts"
+          - "src/channels/manager.ts"
+          - "src/channels/types.ts"
+          - "src/config/schema.ts"
+        state: missing
+        diff_type: runtime_wrapper
+        severity: blocking
+        target_date: 2026-03-25
+        note: "Config/schema/manager entry is aligned, but TypeScript still lacks an upstream-equivalent WeCom WebSocket SDK integration"
       - upstream: "nanobot/channels/matrix.py"
         ts:
           - "src/channels/matrix.ts"
@@ -669,20 +680,16 @@ scopes:
         note: "DingTalk group chat routing, group send API selection and voice-recognition fallback are covered in dedicated Vitest cases"
       - upstream: "tests/test_feishu_post_content.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
+          - "tests/compat/feishu-post-content.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-31
-        note: "Feishu post-content payload assertions are only partially covered"
+        note: "Feishu post wrapper extraction, direct rich-text parsing and optional event registration are covered in dedicated Vitest cases"
       - upstream: "tests/test_feishu_table_split.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
+          - "tests/compat/feishu-table-split.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-31
-        note: "Feishu long-table split behavior lacks dedicated TS parity tests"
+        note: "Feishu card element splitting by table limit is covered in dedicated Vitest cases"
       - upstream: "tests/test_loop_save_turn.py"
         ts:
           - "tests/compat/agent-loop.spec.ts"
@@ -691,12 +698,10 @@ scopes:
         note: "AgentLoop save-turn contract covered by compat agent-loop cases"
       - upstream: "tests/test_qq_channel.py"
         ts:
-          - "tests/compat/channels.spec.ts"
-        state: missing
+          - "tests/compat/qq-channel.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-31
-        note: "QQ channel lifecycle and permission edge cases are not fully ported"
+        note: "QQ group inbound routing, chat-type cache and group message send semantics are covered in dedicated Vitest cases"
       - upstream: "tests/test_telegram_channel.py"
         ts:
           - "tests/compat/channels.spec.ts"
@@ -726,14 +731,19 @@ scopes:
         state: done
         diff_type: rename
         note: "Matrix lifecycle, typing, thread, media upload/download, E2EE attachment and markdown sanitizer semantics are covered in dedicated Vitest parity cases"
+      - upstream: "tests/test_commands.py"
+        ts:
+          - "tests/compat/config.spec.ts"
+          - "tests/compat/providers.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Forced provider selection and Ollama/local-provider matching semantics are covered in config/provider compatibility suites"
       - upstream: "tests/test_memory_consolidation_types.py"
         ts:
           - "tests/compat/context-memory.spec.ts"
-        state: missing
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Memory consolidation typed assertions need dedicated TS coverage"
+        note: "Memory consolidation token window behavior and provider-owned generation default assertions are covered in dedicated TS tests"
       - upstream: "tests/test_message_tool.py"
         ts:
           - "tests/compat/tools.spec.ts"
@@ -754,12 +764,10 @@ scopes:
         note: "Suppress-final-reply edge cases are only partially ported"
       - upstream: "tests/test_task_cancel.py"
         ts:
-          - "tests/compat/agent-loop.spec.ts"
-        state: missing
+          - "tests/compat/task-cancel.spec.ts"
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Task cancel workflow is not implemented in TS agent loop yet"
+        note: "AgentLoop stop command, serialized dispatch and SubagentManager session cancellation are covered in dedicated Vitest cases"
       - upstream: "tests/test_config_migration.py"
         ts:
           - "tests/compat/config.spec.ts"
@@ -776,19 +784,17 @@ scopes:
         note: "Token-window consolidation and session cutoff behavior are covered in TS memory and loop tests"
       - upstream: "tests/test_mcp_tool.py"
         ts:
-          - "tests/compat/tools.spec.ts"
-        state: missing
+          - "tests/compat/mcp-tool.spec.ts"
+        state: done
         diff_type: runtime_wrapper
-        severity: warning
-        target_date: 2026-03-31
-        note: "TS runtime still exposes MCP placeholder tools and lacks full upstream MCP transport coverage"
+        note: "MCP tool wrapper timeout/cancel/error semantics are covered in dedicated Vitest cases; transport connection remains an injected runtime path"
       - upstream: "tests/test_provider_retry.py"
         ts:
           - "tests/compat/providers.spec.ts"
           - "tests/compat/agent-loop.spec.ts"
         state: done
         diff_type: rename
-        note: "Transient provider retry semantics are covered in provider and agent-loop Vitest cases"
+        note: "Transient provider retry semantics plus provider-owned generation default/override behavior are covered in provider and agent-loop Vitest cases"
       - upstream: "tests/test_skill_creator_scripts.py"
         ts:
           - "src/skills/skill-creator/scripts/init_skill.py"

@@ -23,6 +23,7 @@ export type {
   OpenAICodexTokenStorage,
 } from './openai-codex-auth.js';
 export type {
+  GenerationSettings,
   ProviderConfigEntry,
   ProviderSpec,
   ResolvedProvider,

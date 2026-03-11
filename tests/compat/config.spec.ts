@@ -25,6 +25,7 @@ describe('config compatibility', () => {
     expect(config.providers.azureOpenai.apiKey).toBe('');
     expect(config.providers.openrouter.apiKey).toBe('');
     expect(config.providers.volcengine.apiKey).toBe('');
+    expect(config.providers.ollama.apiKey).toBe('');
     expect(config.providers.openaiCodex.apiKey).toBe('');
     expect(config.providers.gemini.location).toBe('us-central1');
     expect(config.channels.sendProgress).toBe(true);
@@ -34,6 +35,9 @@ describe('config compatibility', () => {
     expect(config.channels.telegram.replyToMessage).toBe(false);
     expect(config.channels.telegram.groupPolicy).toBe('mention');
     expect(config.channels.whatsapp.bridgeToken).toBe('');
+    expect(config.channels.wecom.botId).toBe('');
+    expect(config.channels.wecom.secret).toBe('');
+    expect(config.channels.wecom.welcomeMessage).toBe('');
     expect(config.channels.matrix.homeserver).toBe('https://matrix.org');
     expect(config.channels.matrix.e2eeEnabled).toBe(true);
   });

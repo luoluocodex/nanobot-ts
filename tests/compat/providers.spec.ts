@@ -136,6 +136,53 @@ describe('provider registry compatibility', () => {
     expect(resolved?.providerKind).toBe('openai_compat');
   });
 
+  test('resolves explicit ollama prefix without api key', () => {
+    const config = createDefaultConfig();
+
+    const resolved = new ProviderRegistry(config).resolve('ollama/llama3.2');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('ollama');
+    expect(resolved?.baseURL).toBe('http://localhost:11434');
+    expect(resolved?.resolvedModel).toBe('ollama/llama3.2');
+    expect(resolved?.source).toBe('model_match');
+  });
+
+  test('respects forced provider selection and applies ollama default local base', () => {
+    const config = createDefaultConfig();
+    config.agents.defaults.provider = 'ollama';
+
+    const resolved = new ProviderRegistry(config).resolve('llama3.2');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('ollama');
+    expect(resolved?.source).toBe('forced');
+    expect(resolved?.baseURL).toBe('http://localhost:11434');
+    expect(resolved?.resolvedModel).toBe('ollama_chat/llama3.2');
+  });
+
+  test('auto-detects ollama from local apiBase when model has no provider keyword', () => {
+    const config = createDefaultConfig();
+    config.providers.ollama.apiBase = 'http://localhost:11434';
+
+    const resolved = new ProviderRegistry(config).resolve('llama3.2');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('ollama');
+    expect(resolved?.baseURL).toBe('http://localhost:11434');
+    expect(resolved?.source).toBe('local_gateway');
+    expect(resolved?.resolvedModel).toBe('ollama_chat/llama3.2');
+  });
+
+  test('forced provider overrides model keyword matching', () => {
+    const config = createDefaultConfig();
+    config.agents.defaults.provider = 'openrouter';
+    config.providers.openrouter.apiKey = 'sk-or-v1-abc';
+    config.providers.openai.apiKey = 'openai-key';
+
+    const resolved = new ProviderRegistry(config).resolve('gpt-4o-mini');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('openrouter');
+    expect(resolved?.source).toBe('forced');
+  });
+
   test('falls back to first configured provider when model does not match', () => {
     const config = createDefaultConfig();
     config.providers.vllm.apiKey = 'dummy';
@@ -376,5 +423,96 @@ describe('provider retry compatibility', () => {
     } finally {
       sleepSpy.mockRestore();
     }
+  });
+
+  test('uses provider generation defaults when caller omits generation params', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        max_tokens?: number;
+        temperature?: number;
+        reasoning_effort?: string | null;
+      };
+      expect(body.max_tokens).toBe(321);
+      expect(body.temperature).toBe(0.2);
+      expect(body.reasoning_effort).toBe('high');
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: { content: 'ok' },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const provider = new LiteLLMProvider({
+      apiKey: 'test-key',
+      apiBase: 'https://api.example.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      fetchImpl: fetchMock,
+    });
+    provider.generation = {
+      temperature: 0.2,
+      maxTokens: 321,
+      reasoningEffort: 'high',
+    };
+
+    await provider.chatWithRetry({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('explicit generation params override provider defaults', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        max_tokens?: number;
+        temperature?: number;
+        reasoning_effort?: string | null;
+      };
+      expect(body.max_tokens).toBe(9999);
+      expect(body.temperature).toBe(0.9);
+      expect(body.reasoning_effort).toBe('low');
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: { content: 'ok' },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const provider = new LiteLLMProvider({
+      apiKey: 'test-key',
+      apiBase: 'https://api.example.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      fetchImpl: fetchMock,
+    });
+    provider.generation = {
+      temperature: 0.2,
+      maxTokens: 321,
+      reasoningEffort: 'high',
+    };
+
+    await provider.chatWithRetry({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: 'hello' }],
+      temperature: 0.9,
+      maxTokens: 9999,
+      reasoningEffort: 'low',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

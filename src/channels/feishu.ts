@@ -9,6 +9,122 @@ interface TenantTokenCache {
   expiresAtMs: number;
 }
 
+type FeishuPostElement = Record<string, unknown>;
+type FeishuCardElement = Record<string, unknown>;
+
+/**
+ * 提取 Feishu 富文本 post 消息中的文本和图片 key。
+ *
+ * 兼容形态：
+ * 1. `{"title":"...","content":[...]}`
+ * 2. `{"zh_cn":{"title":"...","content":[...]}}`
+ * 3. `{"post":{"zh_cn":{"title":"...","content":[...]}}}`
+ */
+export function _extractPostContent(contentJson: unknown): { text: string; imageKeys: string[] } {
+  const parseBlock = (block: unknown): { text: string; imageKeys: string[] } => {
+    if (!block || typeof block !== 'object' || !Array.isArray((block as { content?: unknown }).content)) {
+      return { text: '', imageKeys: [] };
+    }
+
+    const parts: string[] = [];
+    const imageKeys: string[] = [];
+    const record = block as { title?: unknown; content: unknown[] };
+    if (typeof record.title === 'string' && record.title.trim()) {
+      parts.push(record.title.trim());
+    }
+
+    for (const row of record.content) {
+      if (!Array.isArray(row)) {
+        continue;
+      }
+      for (const element of row) {
+        if (!element || typeof element !== 'object') {
+          continue;
+        }
+        const tag = (element as FeishuPostElement).tag;
+        if ((tag === 'text' || tag === 'a') && typeof (element as FeishuPostElement).text === 'string') {
+          parts.push(((element as FeishuPostElement).text as string).trim());
+        } else if (tag === 'at') {
+          const userName = typeof (element as FeishuPostElement).user_name === 'string' ? (element as FeishuPostElement).user_name : 'user';
+          parts.push(`@${userName}`);
+        } else if (tag === 'img' && typeof (element as FeishuPostElement).image_key === 'string') {
+          imageKeys.push((element as FeishuPostElement).image_key as string);
+        }
+      }
+    }
+
+    return {
+      text: parts.filter((item) => item.length > 0).join(' ').trim(),
+      imageKeys,
+    };
+  };
+
+  let root = contentJson;
+  if (root && typeof root === 'object' && (root as { post?: unknown }).post && typeof (root as { post?: unknown }).post === 'object') {
+    root = (root as { post: unknown }).post;
+  }
+  if (!root || typeof root !== 'object') {
+    return { text: '', imageKeys: [] };
+  }
+
+  const record = root as Record<string, unknown>;
+  if ('content' in record) {
+    const direct = parseBlock(record);
+    if (direct.text || direct.imageKeys.length > 0) {
+      return direct;
+    }
+  }
+
+  for (const locale of ['zh_cn', 'en_us', 'ja_jp']) {
+    if (!(locale in record)) {
+      continue;
+    }
+    const localized = parseBlock(record[locale]);
+    if (localized.text || localized.imageKeys.length > 0) {
+      return localized;
+    }
+  }
+
+  for (const value of Object.values(record)) {
+    const fallback = parseBlock(value);
+    if (fallback.text || fallback.imageKeys.length > 0) {
+      return fallback;
+    }
+  }
+
+  return { text: '', imageKeys: [] };
+}
+
+/**
+ * 将 Feishu card element 列表按“每张卡最多一个 table”分组。
+ *
+ * 说明：
+ * 1. 飞书 card API 对 table 数量有限制，多 table 需要拆成多次发送。
+ * 2. 非 table 元素会尽量跟随最近的 table，保持阅读顺序。
+ */
+export function _splitElementsByTableLimit(elements: FeishuCardElement[]): FeishuCardElement[][] {
+  if (elements.length === 0) {
+    return [[]];
+  }
+
+  const groups: FeishuCardElement[][] = [[]];
+  let currentTableCount = 0;
+
+  for (const element of elements) {
+    const isTable = element?.tag === 'table';
+    if (isTable && currentTableCount >= 1) {
+      groups.push([]);
+      currentTableCount = 0;
+    }
+    groups[groups.length - 1]?.push(element);
+    if (isTable) {
+      currentTableCount += 1;
+    }
+  }
+
+  return groups.length > 0 ? groups : [[]];
+}
+
 /**
  * Feishu 通道实现：OpenAPI 出站 + 长连接入站。
  */
@@ -18,6 +134,32 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
 
   constructor(config: FeishuChannelConfig) {
     super('feishu', config);
+  }
+
+  /**
+   * 上游兼容入口：仅当 SDK builder 暴露目标方法时才注册事件。
+   */
+  static _registerOptionalEvent<TBuilder extends object>(builder: TBuilder, methodName: string, handler: unknown): TBuilder {
+    const method = (builder as Record<string, unknown>)[methodName];
+    if (typeof method !== 'function') {
+      return builder;
+    }
+    const result = (method as (handler: unknown) => unknown).call(builder, handler);
+    return (result as TBuilder) ?? builder;
+  }
+
+  /**
+   * 上游兼容别名：暴露富文本 post 提取 helper。
+   */
+  static _extractPostContent(contentJson: unknown): { text: string; imageKeys: string[] } {
+    return _extractPostContent(contentJson);
+  }
+
+  /**
+   * 上游兼容别名：暴露 table 拆分 helper。
+   */
+  static _splitElementsByTableLimit(elements: FeishuCardElement[]): FeishuCardElement[][] {
+    return _splitElementsByTableLimit(elements);
   }
 
   /**
@@ -51,11 +193,20 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
         dispatcherParams.verificationToken = this.config.verificationToken;
       }
       const dispatcher = new lark.EventDispatcher(dispatcherParams);
-      dispatcher.register({
+      const eventBuilder = FeishuChannel._registerOptionalEvent(dispatcher, 'register', {
         'im.message.receive_v1': async (event: unknown) => {
           await this.handleInboundEvent(event);
         },
       });
+      const normalizedDispatcher = FeishuChannel._registerOptionalEvent(
+        eventBuilder,
+        'registerEventHandler',
+        {
+          'im.message.receive_v1': async (event: unknown) => {
+            await this.handleInboundEvent(event);
+          },
+        },
+      );
 
       const client = new lark.WSClient({
         appId,
@@ -65,7 +216,7 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
       });
       this.wsClient = client;
       await client.start({
-        eventDispatcher: dispatcher,
+        eventDispatcher: normalizedDispatcher,
       });
 
       while (this.isRunning()) {
@@ -198,10 +349,14 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
     }
 
     let content = '';
-    if (message.message_type === 'text' && typeof message.content === 'string') {
+    if ((message.message_type === 'text' || message.message_type === 'post') && typeof message.content === 'string') {
       try {
         const parsed = JSON.parse(message.content) as { text?: unknown };
-        content = typeof parsed.text === 'string' ? parsed.text : '';
+        if (message.message_type === 'post') {
+          content = FeishuChannel._extractPostContent(parsed).text;
+        } else {
+          content = typeof parsed.text === 'string' ? parsed.text : '';
+        }
       } catch {
         content = '';
       }

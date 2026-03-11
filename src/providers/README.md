@@ -5,11 +5,13 @@
 
 ## 核心功能
 - `ProviderRegistry`：按配置和模型解析 provider，包含网关探测、模型匹配、fallback 规则。
+- `ProviderRegistry` 现支持 `agents.defaults.provider` 强制选择语义，以及本地 provider（`vllm` / `ollama`）的无 API Key 解析。
 - `ProviderFactory`：根据解析结果构建具体适配器。
 - `LiteLLMProvider`：统一门面，执行“原生优先 + OpenAI-compatible 兜底”策略，并对瞬态错误执行指数退避重试。
+- generation 默认值现在归属到 `LiteLLMProvider.generation`，上层 loop/memory 不再逐层透传 `temperature/maxTokens/reasoningEffort`。
 - 原生适配器：`AzureOpenAIAdapter`、`OpenRouterAdapter`、`AnthropicAdapter`、`GeminiVertexAdapter`、`VolcengineAdapter`、`OpenAICodexAdapter`。
 - OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`moonshot`。
-- 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`openaiCodex`、`githubCopilot`。
+- 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`ollama`、`openaiCodex`、`githubCopilot`。
 - 兜底适配器：`OpenAICompatAdapter`。
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现，并透传 `reasoning_content`/`thinking_blocks`。
 - `tool_call_id` 默认统一收敛为短字母数字格式；`openaiCodex` 为保持 Responses API 回放语义，会保留 `call_id|item_id` 复合 ID。
@@ -30,4 +32,4 @@
 - `OpenAICompatAdapter`
 
 ## Keywords
-provider registry, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, fallback, retry, transient error, reasoning content, tool_calls, reasoning effort
+provider registry, forced provider, ollama, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, fallback, retry, transient error, reasoning content, tool_calls, reasoning effort, generation defaults

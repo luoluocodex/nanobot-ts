@@ -2,6 +2,7 @@ import type { NanobotConfig } from '../config/schema.js';
 import type { OutboundMessage } from '../bus/index.js';
 import type { ResolvedProvider } from '../providers/types.js';
 import type { ToolExecutionResult } from '../tools/index.js';
+import type { McpConnectedServerMap } from '../tools/index.js';
 import type { SubagentManager } from './subagent.js';
 import type { ContextBuilder } from './context.js';
 import type { MemoryStore } from './memory.js';
@@ -22,6 +23,7 @@ export interface AgentLoopOptions {
   maxToolIterations?: number;
   publishOutbound?: (message: OutboundMessage) => Promise<void>;
   subagentManager?: SubagentManager;
+  mcpSessions?: McpConnectedServerMap;
   contextBuilder?: ContextBuilder;
   memoryStore?: MemoryStore;
   skillsLoader?: SkillsLoader;

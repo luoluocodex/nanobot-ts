@@ -4,7 +4,7 @@ import { ToolRegistry } from './core/registry.js';
 import type { SpawnTaskRequest, SpawnTaskResult, ToolMessageRequest } from './core/types.js';
 import { CronTool } from './impl/cron.js';
 import { FilesystemTool } from './impl/filesystem.js';
-import { registerMcpPlaceholderTools } from './impl/mcp.js';
+import { registerMcpTools, type McpConnectedServerMap } from './impl/mcp.js';
 import { MessageTool } from './impl/message.js';
 import { ShellTool } from './impl/shell.js';
 import { SpawnTool } from './impl/spawn.js';
@@ -21,6 +21,7 @@ export function createDefaultToolRegistry(options: {
   publishMessage?: (request: ToolMessageRequest) => Promise<void>;
   spawnTask?: (request: SpawnTaskRequest) => Promise<SpawnTaskResult>;
   mcpServers?: Record<string, unknown>;
+  mcpSessions?: McpConnectedServerMap;
 }): ToolRegistry {
   const registry = new ToolRegistry();
   registry.register(new FilesystemTool());
@@ -36,7 +37,14 @@ export function createDefaultToolRegistry(options: {
     shellOptions.pathAppend = options.shellPathAppend;
   }
   registry.register(new ShellTool(shellOptions));
-  for (const tool of registerMcpPlaceholderTools(options.mcpServers)) {
+  const mcpOptions: Parameters<typeof registerMcpTools>[0] = {};
+  if (options.mcpServers) {
+    mcpOptions.servers = options.mcpServers;
+  }
+  if (options.mcpSessions) {
+    mcpOptions.sessions = options.mcpSessions;
+  }
+  for (const tool of registerMcpTools(mcpOptions)) {
     registry.register(tool);
   }
   return registry;

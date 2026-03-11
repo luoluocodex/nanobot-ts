@@ -2,6 +2,7 @@ import { logWarn } from '../utils/logger.js';
 import { estimatePromptTokens } from '../utils/helpers.js';
 import { ProviderFactory } from './provider-factory.js';
 import type {
+  GenerationSettings,
   LLMChatParams,
   OpenAICompatChatResult,
   ProviderKind,
@@ -52,6 +53,11 @@ export class LiteLLMProvider {
 
   private readonly resolvedProvider: ResolvedProvider;
   private readonly providerFactory: ProviderFactory;
+  generation: GenerationSettings = {
+    temperature: 0.7,
+    maxTokens: 4096,
+    reasoningEffort: null,
+  };
 
   constructor(options: LiteLLMProviderResolvedOptions | LiteLLMProviderDirectOptions) {
     const directOptions = options as LiteLLMProviderDirectOptions;
@@ -121,8 +127,9 @@ export class LiteLLMProvider {
    * 对瞬态错误执行指数退避重试。
    */
   async chatWithRetry(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    const request = this.applyGenerationDefaults(params);
     for (const [index, delayMs] of LiteLLMProvider.CHAT_RETRY_DELAYS_MS.entries()) {
-      const response = await this.safeRunChat(params);
+      const response = await this.safeRunChat(request);
       if (response.finishReason !== 'error' || !LiteLLMProvider.isTransientError(response.content)) {
         return response;
       }
@@ -138,7 +145,7 @@ export class LiteLLMProvider {
       });
     }
 
-    return await this.safeRunChat(params);
+    return await this.safeRunChat(request);
   }
 
   /**
@@ -158,6 +165,29 @@ export class LiteLLMProvider {
   private static isTransientError(content: string | null | undefined): boolean {
     const normalized = (content ?? '').toLowerCase();
     return LiteLLMProvider.TRANSIENT_ERROR_MARKERS.some((marker) => normalized.includes(marker));
+  }
+
+  /**
+   * 将 provider 默认 generation 参数注入到未显式赋值的请求。
+   *
+   * 为什么按“属性是否存在”判断：
+   * 上游通过 sentinel 区分“未传”和“显式传 null”；TS 侧需要保留这个语义，
+   * 尤其是 `reasoningEffort: null` 这种“主动关闭推理强度”的场景。
+   */
+  private applyGenerationDefaults(params: LLMChatParams): LLMChatParams {
+    const request: LLMChatParams = { ...params };
+
+    if (!Object.prototype.hasOwnProperty.call(params, 'maxTokens')) {
+      request.maxTokens = this.generation.maxTokens;
+    }
+    if (!Object.prototype.hasOwnProperty.call(params, 'temperature')) {
+      request.temperature = this.generation.temperature;
+    }
+    if (!Object.prototype.hasOwnProperty.call(params, 'reasoningEffort')) {
+      request.reasoningEffort = this.generation.reasoningEffort;
+    }
+
+    return request;
   }
 
   /**

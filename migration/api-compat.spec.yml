@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "82f4607b99818d3c785b7f2b540d6044bb06b4cc"
+  baseline_ref: "b957dbc4cf947cfcf05edeb49fe14079e8c06fcb"
 
 compatibility:
   strict_mode: true
@@ -22,6 +22,9 @@ config:
     - "agents.defaults.contextWindowTokens"
     - "channels.feishu.reactEmoji"
     - "channels.telegram.groupPolicy"
+    - "channels.wecom.botId"
+    - "channels.wecom.secret"
+    - "channels.wecom.welcomeMessage"
     - "channels.matrix.homeserver"
     - "channels.matrix.accessToken"
     - "channels.matrix.userId"
@@ -35,6 +38,7 @@ config:
     - "gateway.heartbeat.enabled"
     - "gateway.heartbeat.intervalS"
     - "providers.azureOpenai"
+    - "providers.ollama"
     - "tools.web.proxy"
     - "tools.mcpServers.*.type"
     - "tools.exec.pathAppend"
@@ -99,6 +103,7 @@ provider_resolve:
     - "azure_openai"
     - "volcengine"
     - "custom"
+    - "ollama"
     - "siliconflow"
     - "openai_codex"
     - "github_copilot"
@@ -178,6 +183,7 @@ channels:
     - "mochat"
     - "slack"
     - "qq"
+    - "wecom"
     - "matrix"
   allow_from:
     must_be_enforced: true
@@ -208,6 +214,9 @@ channels:
     dingtalk:
       outbound_direct_required: true
       inbound_stream_mode_required: true
+    wecom:
+      outbound_direct_required: true
+      inbound_ws_long_connection_required: true
     email:
       outbound_smtp_required: true
       inbound_imap_polling_required: true

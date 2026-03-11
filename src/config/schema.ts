@@ -160,6 +160,11 @@ const NanobotConfigSchema = z
           appId: z.string().default(''),
           secret: z.string().default(''),
         }).default({}),
+        wecom: ChannelBasicSchema.extend({
+          botId: z.string().default(''),
+          secret: z.string().default(''),
+          welcomeMessage: z.string().default(''),
+        }).default({}),
         matrix: MatrixConfigSchema.default({}),
         email: ChannelBasicSchema.extend({
           consentGranted: z.boolean().default(false),
@@ -198,6 +203,7 @@ const NanobotConfigSchema = z
         zhipu: ProviderConfigSchema.default({}),
         dashscope: ProviderConfigSchema.default({}),
         vllm: ProviderConfigSchema.default({}),
+        ollama: ProviderConfigSchema.default({}),
         gemini: GeminiProviderConfigSchema.default({}),
         moonshot: ProviderConfigSchema.default({}),
         minimax: ProviderConfigSchema.default({}),

@@ -20,6 +20,7 @@ export type ProviderKey =
   | 'gemini'
   | 'moonshot'
   | 'minimax'
+  | 'ollama'
   | 'siliconflow'
   | 'aihubmix';
 
@@ -99,10 +100,23 @@ export interface ResolvedProvider {
   baseURL?: string;
   headers: Record<string, string>;
   configKey: ProviderKey;
-  source: 'model_match' | 'gateway_detect' | 'fallback' | 'local_gateway';
+  source: 'forced' | 'model_match' | 'gateway_detect' | 'fallback' | 'local_gateway';
   providerKind: ProviderKind;
   modelOverrides?: Record<string, unknown>;
   settings: Record<string, unknown>;
+}
+
+/**
+ * Provider 级默认生成参数。
+ *
+ * 说明：
+ * 1. 与上游 `GenerationSettings` 语义对齐。
+ * 2. 当调用方未显式传递生成参数时，由 Provider 自身负责兜底。
+ */
+export interface GenerationSettings {
+  temperature: number;
+  maxTokens: number;
+  reasoningEffort: string | null;
 }
 
 /**

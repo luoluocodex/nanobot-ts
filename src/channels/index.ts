@@ -9,6 +9,7 @@ export {
   DingTalkChannel,
   SlackChannel,
   QQChannel,
+  WecomChannel,
   MatrixChannel,
   EmailChannel,
 } from './adapters.js';

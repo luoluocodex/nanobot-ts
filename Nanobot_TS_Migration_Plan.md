@@ -9,7 +9,7 @@
 
 ## 1. 固定输入
 1. 上游仓库：`HKUDS/nanobot`
-2. 基线 commit：`82f4607b99818d3c785b7f2b540d6044bb06b4cc`
+2. 基线 commit：`b957dbc4cf947cfcf05edeb49fe14079e8c06fcb`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
 4. Provider 路线：原生 SDK 优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底
 5. Qwen 固定 endpoint：`/v1/chat/completions`
@@ -67,6 +67,7 @@
 2. 仍存在部分上游文件尚未在 TS 侧建立直接对应，需要在 `migration/file-map.yml` 显式标记 `missing` 并补计划。
 3. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
 4. `nanobot/channels/matrix.py` 已补齐 typing/media/thread/markdown compat 语义；后续重点转为真实 SDK 对接与联机回归。
+5. `nanobot/channels/wecom.py` 已进入配置与命名对齐，但 TypeScript 侧仍缺少等价 WebSocket SDK 接线，当前按阻断项登记。
 
 ## 5. 执行清单（按结果收敛，不按历史阶段）
 

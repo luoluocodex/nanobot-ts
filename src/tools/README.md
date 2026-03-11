@@ -7,7 +7,8 @@
 - 统一定义工具协议（definition/execute/result/error）。
 - 提供 `ToolRegistry` 执行分发。
 - 提供默认工具集：`filesystem`、`web`、`cron`、`shell`、`message`、`spawn`。
-- 当检测到 `tools.mcpServers` 配置时，注册 `mcp_*_unavailable` 占位工具并返回显式错误。
+- MCP：已支持把已连接 session 包装成 `mcp_<server>_<tool>` 真实工具；仅有配置但未接上 session 时仍注册 `mcp_*_unavailable` 占位工具。
+- `ToolExecutionContext` 现支持 `AbortSignal`，供 `/stop` 和长耗时工具协作式取消。
 
 ## 关键模块
 - `core/`：工具接口、错误结构、注册器。
@@ -15,4 +16,4 @@
 - `factory.ts`：默认工具注册工厂。
 
 ## Keywords
-tool registry, filesystem tool, web tool, cron tool, shell tool, message tool, spawn tool, mcp placeholder, safety
+tool registry, filesystem tool, web tool, cron tool, shell tool, message tool, spawn tool, mcp wrapper, abort signal, cancellation, safety

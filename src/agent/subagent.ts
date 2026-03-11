@@ -28,8 +28,15 @@ export interface SubagentManagerOptions {
     label: string;
     task: string;
     request: SpawnTaskRequest;
+    abortSignal: AbortSignal;
   }) => Promise<string>;
   onComplete?: (completion: SubagentCompletion) => Promise<void>;
+}
+
+interface RunningSubagentTask {
+  promise: Promise<void>;
+  controller: AbortController;
+  sessionKey: string;
 }
 
 /**
@@ -42,7 +49,8 @@ export interface SubagentManagerOptions {
 export class SubagentManager {
   private readonly runTask: SubagentManagerOptions['runTask'];
   private readonly onComplete?: SubagentManagerOptions['onComplete'];
-  private readonly runningTasks = new Map<string, Promise<void>>();
+  private readonly runningTasks = new Map<string, RunningSubagentTask>();
+  private readonly sessionTasks = new Map<string, Set<string>>();
 
   /**
    * 初始化子代理管理器。
@@ -64,9 +72,10 @@ export class SubagentManager {
   async spawn(request: SpawnTaskRequest): Promise<SpawnTaskResult> {
     const taskId = randomUUID().slice(0, 8);
     const label = request.label?.trim() || request.task.trim().slice(0, 30) || taskId;
+    const controller = new AbortController();
 
     // 采用 executeTask + catch/finally，确保异常不会导致运行态泄漏。
-    const runner = this.executeTask(taskId, label, request)
+    const runner = this.executeTask(taskId, label, request, controller.signal)
       .catch((error) => {
         logError({
           module: 'agent.subagent',
@@ -79,9 +88,23 @@ export class SubagentManager {
       })
       .finally(() => {
         this.runningTasks.delete(taskId);
+        const taskIds = this.sessionTasks.get(request.sessionKey);
+        if (taskIds) {
+          taskIds.delete(taskId);
+          if (taskIds.size === 0) {
+            this.sessionTasks.delete(request.sessionKey);
+          }
+        }
       });
 
-    this.runningTasks.set(taskId, runner);
+    this.runningTasks.set(taskId, {
+      promise: runner,
+      controller,
+      sessionKey: request.sessionKey,
+    });
+    const taskIds = this.sessionTasks.get(request.sessionKey) ?? new Set<string>();
+    taskIds.add(taskId);
+    this.sessionTasks.set(request.sessionKey, taskIds);
     logInfo({
       module: 'agent.subagent',
       action: 'task_started',
@@ -106,13 +129,39 @@ export class SubagentManager {
   }
 
   /**
+   * 取消指定 session 下的全部子代理任务。
+   *
+   * 说明：
+   * 1. JS Promise 不支持像 asyncio Task 那样强制取消，这里使用 AbortSignal 作为协作式取消入口。
+   * 2. 返回“成功发出取消信号”的任务数，避免 stop 命令被不合作任务阻塞。
+   */
+  async cancelBySession(sessionKey: string): Promise<number> {
+    const taskIds = [...(this.sessionTasks.get(sessionKey) ?? new Set<string>())];
+    let cancelled = 0;
+    for (const taskId of taskIds) {
+      const running = this.runningTasks.get(taskId);
+      if (!running || running.controller.signal.aborted) {
+        continue;
+      }
+      running.controller.abort();
+      cancelled += 1;
+    }
+    return cancelled;
+  }
+
+  /**
    * 执行任务并按统一格式回传结果。
    *
    * 注意：
    * 1. runTask 抛错时会转换为 status=error，并将错误文本作为 result。
    * 2. onComplete 缺失时直接返回，适配“只后台执行不回传”的场景。
    */
-  private async executeTask(taskId: string, label: string, request: SpawnTaskRequest): Promise<void> {
+  private async executeTask(
+    taskId: string,
+    label: string,
+    request: SpawnTaskRequest,
+    abortSignal: AbortSignal,
+  ): Promise<void> {
     let status: 'ok' | 'error' = 'ok';
     let result = '';
 
@@ -122,8 +171,19 @@ export class SubagentManager {
         label,
         task: request.task,
         request,
+        abortSignal,
       });
     } catch (error) {
+      if (abortSignal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        logInfo({
+          module: 'agent.subagent',
+          action: 'task_cancelled',
+          sessionId: request.sessionKey,
+          chatId: request.originChatId,
+          detail: `taskId=${taskId}`,
+        });
+        return;
+      }
       status = 'error';
       result = error instanceof Error ? error.message : 'unknown_error';
       logError({
@@ -134,6 +194,17 @@ export class SubagentManager {
         errorType: error instanceof Error ? error.name : 'UnknownError',
         detail: `taskId=${taskId}`,
       });
+    }
+
+    if (abortSignal.aborted) {
+      logInfo({
+        module: 'agent.subagent',
+        action: 'task_cancelled',
+        sessionId: request.sessionKey,
+        chatId: request.originChatId,
+        detail: `taskId=${taskId}`,
+      });
+      return;
     }
 
     if (!this.onComplete) {

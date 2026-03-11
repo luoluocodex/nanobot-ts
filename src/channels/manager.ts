@@ -13,6 +13,7 @@ import {
   QQChannel,
   SlackChannel,
   TelegramChannel,
+  WecomChannel,
   WhatsAppChannel,
 } from './adapters.js';
 import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
@@ -48,6 +49,7 @@ export class ChannelManager {
     this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
     this.adapters.set('slack', new SlackChannel(getChannelConfig(this.config, 'slack')));
     this.adapters.set('qq', new QQChannel(getChannelConfig(this.config, 'qq')));
+    this.adapters.set('wecom', new WecomChannel(getChannelConfig(this.config, 'wecom')));
     this.adapters.set('matrix', new MatrixChannel(getChannelConfig(this.config, 'matrix')));
     this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
 
@@ -224,6 +226,7 @@ export class ChannelManager {
       'dingtalk',
       'slack',
       'qq',
+      'wecom',
       'matrix',
       'email',
     ];

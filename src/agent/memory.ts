@@ -296,8 +296,6 @@ export class MemoryStore {
           },
         ],
         tools: SAVE_MEMORY_TOOL,
-        maxTokens: 4096,
-        temperature: 0.1,
       });
 
       const saveMemoryCall = response.toolCalls.find((item) => item.name === 'save_memory');

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { ContextBuilder, MemoryConsolidator, MemoryStore } from '../../src/agent/index.js';
 import { SessionManager } from '../../src/session/index.js';
@@ -158,5 +158,52 @@ describe('agent context and memory compatibility', () => {
     const historyFile = await readFile(path.join(workspace, 'memory', 'HISTORY.md'), 'utf8');
     expect(memoryFile).toContain('remembered fact');
     expect(historyFile).toContain('archived turn');
+  });
+
+  test('memory store consolidation delegates generation defaults to provider', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-memory-store-consolidate-'));
+    tempDirs.push(workspace);
+
+    const store = new MemoryStore(workspace);
+    const chatWithRetry = vi.fn(async () => ({
+      content: '',
+      finishReason: 'tool_calls',
+      toolCalls: [
+        {
+          id: 'call_memory',
+          name: 'save_memory',
+          rawArguments:
+            '{"history_entry":"[2026-03-11 10:00] archived turn","memory_update":"remembered fact"}',
+          arguments: {
+            history_entry: '[2026-03-11 10:00] archived turn',
+            memory_update: 'remembered fact',
+          },
+        },
+      ],
+      usage: null,
+      raw: {},
+    }));
+
+    const result = await store.consolidate(
+      [
+        {
+          role: 'user',
+          content: 'hello',
+          timestamp: '2026-03-11T10:00:00.000Z',
+        },
+      ],
+      {
+        chatWithRetry,
+      } as never,
+      'test-model',
+    );
+
+    expect(result).toBe(true);
+    expect(chatWithRetry).toHaveBeenCalledTimes(1);
+    const [request] = chatWithRetry.mock.calls[0] ?? [];
+    expect(request.model).toBe('test-model');
+    expect('temperature' in request).toBe(false);
+    expect('maxTokens' in request).toBe(false);
+    expect('reasoningEffort' in request).toBe(false);
   });
 });

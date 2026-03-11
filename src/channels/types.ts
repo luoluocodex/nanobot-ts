@@ -13,6 +13,7 @@ export type ChannelName =
   | 'dingtalk'
   | 'slack'
   | 'qq'
+  | 'wecom'
   | 'matrix'
   | 'email';
 
@@ -110,6 +111,12 @@ export interface QQChannelConfig extends ChannelConfigBase {
   secret: string;
 }
 
+export interface WecomChannelConfig extends ChannelConfigBase {
+  botId: string;
+  secret: string;
+  welcomeMessage: string;
+}
+
 export interface MatrixChannelConfig extends ChannelConfigBase {
   homeserver: string;
   accessToken: string;
@@ -154,6 +161,7 @@ export interface ChannelConfigMap {
   dingtalk: DingTalkChannelConfig;
   slack: SlackChannelConfig;
   qq: QQChannelConfig;
+  wecom: WecomChannelConfig;
   matrix: MatrixChannelConfig;
   email: EmailChannelConfig;
 }
@@ -367,6 +375,15 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       allowFrom: [...target.allowFrom],
       appId: typeof target.appId === 'string' ? target.appId : '',
       secret: typeof target.secret === 'string' ? target.secret : '',
+    } as ChannelConfigMap[TName];
+  }
+  if (name === 'wecom') {
+    return {
+      enabled: target.enabled,
+      allowFrom: [...target.allowFrom],
+      botId: typeof target.botId === 'string' ? target.botId : '',
+      secret: typeof target.secret === 'string' ? target.secret : '',
+      welcomeMessage: typeof target.welcomeMessage === 'string' ? target.welcomeMessage : '',
     } as ChannelConfigMap[TName];
   }
   if (name === 'matrix') {

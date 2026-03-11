@@ -83,6 +83,16 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     litellmPrefix: 'hosted_vllm',
   },
   {
+    name: 'ollama',
+    logicalName: 'ollama',
+    providerKind: 'openai_compat',
+    keywords: ['ollama', 'nemotron'],
+    isLocal: true,
+    defaultApiBase: 'http://localhost:11434',
+    litellmPrefix: 'ollama_chat',
+    skipPrefixes: ['ollama/', 'ollama_chat/'],
+  },
+  {
     name: 'anthropic',
     logicalName: 'anthropic',
     providerKind: 'anthropic',
@@ -178,6 +188,30 @@ function isConfiguredProvider(entry: ProviderConfigEntry | undefined, spec?: Pro
   if (spec?.name === 'azureOpenai') {
     return apiKey.length > 0 && apiBase.length > 0;
   }
+  if (spec?.isLocal) {
+    return apiBase.length > 0;
+  }
+  return apiKey.length > 0;
+}
+
+function canResolveByModelSelection(
+  entry: ProviderConfigEntry | undefined,
+  spec: ProviderSpec,
+): entry is ProviderConfigEntry {
+  if (!entry) {
+    return false;
+  }
+  if (spec.isOAuth || spec.isLocal) {
+    return true;
+  }
+  const apiKey = typeof entry.apiKey === 'string' ? entry.apiKey.trim() : '';
+  const apiBase = typeof entry.apiBase === 'string' ? entry.apiBase.trim() : '';
+  if (spec.name === 'custom') {
+    return apiKey.length > 0 || apiBase.length > 0;
+  }
+  if (spec.name === 'azureOpenai') {
+    return apiKey.length > 0 && apiBase.length > 0;
+  }
   return apiKey.length > 0;
 }
 
@@ -224,6 +258,14 @@ function normalizeProviderToken(input: string): string {
 
 function getProviderEntry(config: NanobotConfig, key: ProviderKey): ProviderConfigEntry | undefined {
   return config.providers[key] as ProviderConfigEntry | undefined;
+}
+
+function findProviderSpec(name: string): ProviderSpec | undefined {
+  const normalized = normalizeProviderToken(name);
+  return PROVIDER_SPECS.find(
+    (spec) =>
+      normalizeProviderToken(spec.name) === normalized || normalizeProviderToken(spec.logicalName) === normalized,
+  );
 }
 
 function normalizeModelForKind(spec: ProviderSpec, model: string): string {
@@ -302,6 +344,28 @@ export class ProviderRegistry {
     return model ?? this.getDefaultModel();
   }
 
+  /**
+   * 处理 `agents.defaults.provider != auto` 的强制 provider 选择。
+   */
+  private resolveForcedProvider(model: string): ResolvedProvider | null {
+    const forced = this.config.agents.defaults.provider;
+    if (forced === 'auto') {
+      return null;
+    }
+
+    const spec = findProviderSpec(forced);
+    if (!spec) {
+      return null;
+    }
+
+    const entry = getProviderEntry(this.config, spec.name);
+    if (!entry) {
+      return null;
+    }
+
+    return this.toResolvedProvider(spec, entry, model, 'forced');
+  }
+
   private resolveByExplicitPrefix(model: string): ResolvedProvider | null {
     const slashIndex = model.indexOf('/');
     if (slashIndex <= 0) {
@@ -311,7 +375,7 @@ export class ProviderRegistry {
     const prefix = normalizeProviderToken(model.slice(0, slashIndex));
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry, spec)) {
+      if (!canResolveByModelSelection(entry, spec)) {
         continue;
       }
       if (prefix !== normalizeProviderToken(spec.logicalName) && prefix !== normalizeProviderToken(spec.name)) {
@@ -413,7 +477,7 @@ export class ProviderRegistry {
     const lower = model.toLowerCase();
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
-      if (!isConfiguredProvider(entry, spec)) {
+      if (!canResolveByModelSelection(entry, spec)) {
         continue;
       }
       if (spec.keywords.length === 0) {
@@ -479,6 +543,16 @@ export class ProviderRegistry {
    */
   resolve(model?: string): ResolvedProvider | null {
     const resolvedModel = this.resolveModel(model);
+
+    const forced = this.resolveForcedProvider(resolvedModel);
+    if (forced) {
+      logInfo({
+        module: 'providers.registry',
+        action: 'resolve_provider',
+        detail: `name=${forced.name} source=${forced.source}`,
+      });
+      return forced;
+    }
 
     const explicitPrefix = this.resolveByExplicitPrefix(resolvedModel);
     if (explicitPrefix) {

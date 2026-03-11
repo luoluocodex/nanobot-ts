@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 import { ensureDir } from '../utils/fs.js';
 import { buildAssistantMessage, parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
-import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../providers/index.js';
+import { LiteLLMProvider, ProviderFactory, ProviderRegistry, type GenerationSettings } from '../providers/index.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
 import { SessionManager } from '../session/index.js';
 import { CronStoreRepository } from '../cron/store.js';
@@ -37,6 +39,8 @@ export class AgentLoop {
   private readonly subagentManager: SubagentManager;
   private readonly contextBuilder: ContextBuilder;
   private readonly memoryConsolidator: MemoryConsolidator;
+  private processingQueue: Promise<void> = Promise.resolve();
+  private readonly activeTasks = new Map<string, Map<string, AbortController>>();
 
   /**
    * 初始化 AgentLoop。
@@ -54,15 +58,21 @@ export class AgentLoop {
     this.providerRegistry = options.providerRegistry ?? new ProviderRegistry(this.config);
     this.providerFactory = options.providerFactory ?? new ProviderFactory({ fetchImpl: this.fetchImpl });
     this.publishOutbound = options.publishOutbound;
-    this.toolRegistry =
-      options.toolRegistry ??
-      createDefaultToolRegistry({
+    if (options.toolRegistry) {
+      this.toolRegistry = options.toolRegistry;
+    } else {
+      const toolOptions: Parameters<typeof createDefaultToolRegistry>[0] = {
         cronStore: this.cronStore,
         shellTimeoutSec: this.config.tools.exec.timeout,
         shellPathAppend: this.config.tools.exec.pathAppend,
         fetchImpl: this.fetchImpl,
         mcpServers: this.config.tools.mcpServers,
-      });
+      };
+      if (options.mcpSessions) {
+        toolOptions.mcpSessions = options.mcpSessions;
+      }
+      this.toolRegistry = createDefaultToolRegistry(toolOptions);
+    }
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
     this.contextWindowTokens = this.config.agents.defaults.contextWindowTokens;
     if (options.contextBuilder) {
@@ -83,7 +93,12 @@ export class AgentLoop {
       options.subagentManager ??
       new SubagentManager({
         // 子代理在后台执行，完成后统一回流到 handleSubagentCompletion。
-        runTask: async ({ taskId, task }) => {
+        runTask: async ({ taskId, task, abortSignal }) => {
+          if (abortSignal.aborted) {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            throw error;
+          }
           const result = await this.processDirect(task, `subagent:${taskId}`);
           return result.content;
         },
@@ -107,6 +122,7 @@ export class AgentLoop {
         },
       providerFactory: this.providerFactory,
     });
+    consolidationProvider.generation = this.buildProviderGeneration();
     this.memoryConsolidator = new MemoryConsolidator({
       workspacePath: this.workspacePath,
       provider: consolidationProvider,
@@ -202,9 +218,6 @@ export class AgentLoop {
       const response = await provider.chatWithRetry({
         model: resolvedProvider.model,
         messages: await this.buildConversationMessages(session.getHistory(0), sessionKey),
-        maxTokens: this.config.agents.defaults.maxTokens,
-        temperature: this.config.agents.defaults.temperature,
-        reasoningEffort: this.config.agents.defaults.reasoningEffort,
       });
       const content = response.content.trim() || (completion.status === 'ok' ? completion.result : completion.status);
       session.addMessage('assistant', content, {
@@ -285,10 +298,27 @@ export class AgentLoop {
    * 每轮请求按当前解析出的 provider 动态构造，优先原生 SDK，失败回退 OpenAI-compatible。
    */
   private createProvider(resolvedProvider: NonNullable<ReturnType<ProviderRegistry['resolve']>>): LiteLLMProvider {
-    return new LiteLLMProvider({
+    const provider = new LiteLLMProvider({
       resolvedProvider,
       providerFactory: this.providerFactory,
     });
+    provider.generation = this.buildProviderGeneration();
+    return provider;
+  }
+
+  /**
+   * 构造 provider 级默认生成参数。
+   *
+   * 说明：
+   * 1. 对齐上游“generation settings owned by provider”语义。
+   * 2. 这样 loop / memory / system-announce 不再重复透传相同参数。
+   */
+  private buildProviderGeneration(): GenerationSettings {
+    return {
+      temperature: this.config.agents.defaults.temperature,
+      maxTokens: this.config.agents.defaults.maxTokens,
+      reasoningEffort: this.config.agents.defaults.reasoningEffort,
+    };
   }
 
   /**
@@ -324,7 +354,48 @@ export class AgentLoop {
    * 3. 模型给出最终答案或到达最大迭代次数时结束。
    */
   async processDirect(input: string, sessionKey = 'cli:default'): Promise<AgentLoopResult> {
+    if (input.trim().toLowerCase() === '/stop') {
+      return await this.handleStopCommand(sessionKey);
+    }
+
+    const taskId = randomUUID().slice(0, 8);
+    const controller = new AbortController();
+    this.registerActiveTask(sessionKey, taskId, controller);
+
+    try {
+      return await this.runSerialized(() => this.processDirectInternal(input, sessionKey, controller.signal));
+    } catch (error) {
+      if (this.isAbortError(error, controller.signal)) {
+        return {
+          content: '',
+          sessionKey,
+          iterations: 0,
+          provider: null,
+          toolCalls: [],
+          finishReason: 'cancelled',
+          suppressOutbound: true,
+        };
+      }
+      throw error;
+    } finally {
+      this.unregisterActiveTask(sessionKey, taskId);
+    }
+  }
+
+  /**
+   * 真正执行一轮 AgentLoop。
+   *
+   * 为什么拆分：
+   * 1. `processDirect()` 现在还承担 stop 命令与取消跟踪职责。
+   * 2. 主体逻辑拆到内部函数后，便于串行锁与取消信号在入口统一处理。
+   */
+  private async processDirectInternal(
+    input: string,
+    sessionKey: string,
+    abortSignal: AbortSignal,
+  ): Promise<AgentLoopResult> {
     await ensureDir(this.workspacePath);
+    this.throwIfAborted(abortSignal);
 
     const { channel, chatId } = parseSessionKeySafe(sessionKey);
     const session = await this.sessionManager.getOrCreate(sessionKey);
@@ -370,15 +441,16 @@ export class AgentLoop {
 
       let response;
       try {
+        this.throwIfAborted(abortSignal);
         response = await provider.chatWithRetry({
           model: resolvedProvider.model,
           messages: conversationMessages,
           tools: toolDefinitions,
-          maxTokens: this.config.agents.defaults.maxTokens,
-          temperature: this.config.agents.defaults.temperature,
-          reasoningEffort: this.config.agents.defaults.reasoningEffort,
         });
       } catch (error) {
+        if (this.isAbortError(error, abortSignal)) {
+          throw error;
+        }
         // Provider 请求失败时，错误写入会话，方便后续回溯。
         finishReason = 'provider_error';
         finalContent = `Provider request failed: ${error instanceof Error ? error.message : 'unknown error'}`;
@@ -411,6 +483,7 @@ export class AgentLoop {
         iteration: iterations,
         response,
       });
+      this.throwIfAborted(abortSignal);
 
       if (response.toolCalls.length === 0) {
         // 没有工具调用，说明模型已给出最终答案，循环结束。
@@ -458,21 +531,31 @@ export class AgentLoop {
 
       for (const toolCall of response.toolCalls) {
         // 工具执行统一经过 registry，便于实现权限控制与测试替身。
-        const toolResult = await this.toolRegistry.execute(
-          toolCall.name,
-          toolCall.arguments,
-          {
-            workspacePath: this.workspacePath,
-            sessionKey,
-            channel,
-            chatId,
-            cronStore: this.cronStore,
-            publishMessage: async (request) => {
-              await this.publishToolMessage(request);
+        this.throwIfAborted(abortSignal);
+        let toolResult;
+        try {
+          toolResult = await this.toolRegistry.execute(
+            toolCall.name,
+            toolCall.arguments,
+            {
+              workspacePath: this.workspacePath,
+              sessionKey,
+              channel,
+              chatId,
+              cronStore: this.cronStore,
+              abortSignal,
+              publishMessage: async (request) => {
+                await this.publishToolMessage(request);
+              },
+              spawnTask: async (request) => this.spawnBackgroundTask(request),
             },
-            spawnTask: async (request) => this.spawnBackgroundTask(request),
-          },
-        );
+          );
+        } catch (error) {
+          if (this.isAbortError(error, abortSignal)) {
+            throw error;
+          }
+          throw error;
+        }
 
         toolTraces.push({
           id: toolCall.id,
@@ -550,5 +633,92 @@ export class AgentLoop {
       finishReason,
       suppressOutbound: false,
     };
+  }
+
+  /**
+   * 串行执行消息处理，保持与上游 `_dispatch` 的 processing lock 语义一致。
+   */
+  private async runSerialized<T>(operation: () => Promise<T>): Promise<T> {
+    let release: () => void = () => {};
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const previous = this.processingQueue;
+    this.processingQueue = previous.then(() => next);
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * 登记 session 级活动任务。
+   */
+  private registerActiveTask(sessionKey: string, taskId: string, controller: AbortController): void {
+    const tasks = this.activeTasks.get(sessionKey) ?? new Map<string, AbortController>();
+    tasks.set(taskId, controller);
+    this.activeTasks.set(sessionKey, tasks);
+  }
+
+  /**
+   * 清理 session 级活动任务。
+   */
+  private unregisterActiveTask(sessionKey: string, taskId: string): void {
+    const tasks = this.activeTasks.get(sessionKey);
+    if (!tasks) {
+      return;
+    }
+    tasks.delete(taskId);
+    if (tasks.size === 0) {
+      this.activeTasks.delete(sessionKey);
+    }
+  }
+
+  /**
+   * 处理 `/stop` 命令。
+   */
+  private async handleStopCommand(sessionKey: string): Promise<AgentLoopResult> {
+    const controllers = [...(this.activeTasks.get(sessionKey)?.values() ?? [])];
+    let cancelled = 0;
+    for (const controller of controllers) {
+      if (controller.signal.aborted) {
+        continue;
+      }
+      controller.abort();
+      cancelled += 1;
+    }
+    const subCancelled = await this.subagentManager.cancelBySession(sessionKey);
+    const total = cancelled + subCancelled;
+    const content = total > 0 ? `Stopped ${total} task(s).` : 'No active task to stop.';
+    return {
+      content,
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'stop',
+      suppressOutbound: false,
+    };
+  }
+
+  /**
+   * 判断是否为取消异常。
+   */
+  private isAbortError(error: unknown, signal: AbortSignal): boolean {
+    return signal.aborted || (error instanceof Error && error.name === 'AbortError');
+  }
+
+  /**
+   * 在可中断边界主动检查取消状态。
+   */
+  private throwIfAborted(signal: AbortSignal): void {
+    if (!signal.aborted) {
+      return;
+    }
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    throw error;
   }
 }
