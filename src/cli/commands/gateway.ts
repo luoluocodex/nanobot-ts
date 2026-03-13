@@ -7,6 +7,8 @@ import { loadConfig } from '../../config/loader.js';
 import { CronService, CronStoreRepository, toCronOutbound } from '../../cron/index.js';
 import { GatewayServer } from '../../gateway/index.js';
 import { HeartbeatService } from '../../heartbeat/index.js';
+import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../../providers/index.js';
+import { SessionManager } from '../../session/index.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 
 /**
@@ -51,6 +53,7 @@ export function registerGatewayCommand(program: Command): void {
       const workspacePath = resolveWorkspacePath(loaded.config.agents.defaults.workspace);
       const bus = new MessageBus();
       const cronStore = new CronStoreRepository();
+      const sessionManager = new SessionManager(workspacePath);
       const agentLoop = new AgentLoop({
         config: loaded.config,
         workspacePath,
@@ -87,11 +90,78 @@ export function registerGatewayCommand(program: Command): void {
       const heartbeatIntervalSec = Number.isFinite(loaded.config.gateway.heartbeat.intervalS)
         ? loaded.config.gateway.heartbeat.intervalS
         : 30 * 60;
+      const providerRegistry = new ProviderRegistry(loaded.config);
+      const providerFactory = new ProviderFactory();
+      const resolvedHeartbeatProvider =
+        providerRegistry.resolve(loaded.config.agents.defaults.model) ?? {
+          name: 'openai',
+          logicalName: 'openai',
+          model: loaded.config.agents.defaults.model,
+          resolvedModel: loaded.config.agents.defaults.model,
+          apiKey: '',
+          headers: {},
+          configKey: 'openai',
+          source: 'fallback' as const,
+          providerKind: 'openai_compat' as const,
+          settings: {},
+        };
+      const heartbeatProvider = new LiteLLMProvider({
+        resolvedProvider: resolvedHeartbeatProvider,
+        providerFactory,
+      });
+      heartbeatProvider.generation = {
+        temperature: loaded.config.agents.defaults.temperature,
+        maxTokens: loaded.config.agents.defaults.maxTokens,
+        reasoningEffort: loaded.config.agents.defaults.reasoningEffort,
+      };
+
+      const pickHeartbeatTarget = async (): Promise<{ channel: string; chatId: string }> => {
+        const enabled = new Set<string>(
+          channelManager
+            .getStatus()
+            .filter((item) => item.enabled)
+            .map((item) => item.name),
+        );
+        const sessions = await sessionManager.listSessions();
+        for (const item of sessions) {
+          const separator = item.key.indexOf(':');
+          if (separator <= 0) {
+            continue;
+          }
+          const channel = item.key.slice(0, separator);
+          const chatId = item.key.slice(separator + 1);
+          if (!chatId || channel === 'cli' || channel === 'system' || channel === 'heartbeat') {
+            continue;
+          }
+          if (enabled.has(channel)) {
+            return { channel, chatId };
+          }
+        }
+        return { channel: 'cli', chatId: 'direct' };
+      };
+
       const heartbeat = new HeartbeatService({
         workspacePath,
-        onHeartbeat: async (prompt) => {
-          const result = await agentLoop.processDirect(prompt, 'heartbeat:runtime');
+        provider: heartbeatProvider,
+        model: loaded.config.agents.defaults.model,
+        onExecute: async (tasks) => {
+          const target = await pickHeartbeatTarget();
+          const result = await agentLoop.processDirect(tasks, `${target.channel}:${target.chatId}`);
           return result.content;
+        },
+        onNotify: async (response) => {
+          const target = await pickHeartbeatTarget();
+          if (target.channel === 'cli') {
+            return;
+          }
+          await bus.publishOutbound({
+            channel: target.channel,
+            chatId: target.chatId,
+            content: response,
+            metadata: {
+              source: 'heartbeat.service',
+            },
+          });
         },
         intervalMs: Math.max(1, heartbeatIntervalSec) * 1000,
         enabled: loaded.config.gateway.heartbeat.enabled,

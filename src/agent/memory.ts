@@ -113,10 +113,13 @@ function ensureText(value: unknown): string {
  * 2. 补齐上游 `HISTORY.md` 归档语义，为 token-based consolidation 提供落盘目标。
  */
 export class MemoryStore {
+  private static readonly MAX_FAILURES_BEFORE_RAW_ARCHIVE = 3;
+
   private readonly workspacePath: string;
   private readonly memoryDir: string;
   private readonly memoryFile: string;
   private readonly historyFile: string;
+  private consecutiveFailures = 0;
 
   /**
    * 初始化记忆存储。
@@ -274,6 +277,42 @@ export class MemoryStore {
   }
 
   /**
+   * 生成原始归档使用的本地时间戳。
+   */
+  private formatArchiveTimestamp(date = new Date()): string {
+    const year = date.getFullYear();
+    const month = `${date.getMonth() + 1}`.padStart(2, '0');
+    const day = `${date.getDate()}`.padStart(2, '0');
+    const hours = `${date.getHours()}`.padStart(2, '0');
+    const minutes = `${date.getMinutes()}`.padStart(2, '0');
+    return `${year}-${month}-${day} ${hours}:${minutes}`;
+  }
+
+  /**
+   * 连续失败达到阈值后，直接把原始消息归档到 HISTORY.md。
+   *
+   * 为什么需要兜底：
+   * 1. 某些 provider 会持续返回无效 tool 调用或残缺 payload。
+   * 2. 若一直返回 false，旧对话会永久卡在上下文窗口里，导致会话无法继续收缩。
+   */
+  private async failOrRawArchive(messages: Array<Record<string, unknown>>): Promise<boolean> {
+    this.consecutiveFailures += 1;
+    if (this.consecutiveFailures < MemoryStore.MAX_FAILURES_BEFORE_RAW_ARCHIVE) {
+      return false;
+    }
+
+    const timestamp = this.formatArchiveTimestamp();
+    await this.appendHistory(`[${timestamp}] [RAW] ${messages.length} messages\n${this.formatMessages(messages)}`);
+    this.consecutiveFailures = 0;
+    logWarn({
+      module: 'agent.memory',
+      action: 'consolidation_raw_archive',
+      detail: `messages=${messages.length}`,
+    });
+    return true;
+  }
+
+  /**
    * 将旧消息片段归档进 `MEMORY.md` 与 `HISTORY.md`。
    */
   async consolidate(
@@ -353,7 +392,7 @@ export class MemoryStore {
           action: 'consolidation_missing_tool_call',
           detail: `finishReason=${response.finishReason ?? 'unknown'} contentLength=${response.content.length} preview=${preview}`,
         });
-        return false;
+        return await this.failOrRawArchive(messages);
       }
 
       const args = normalizeSaveMemoryArgs(saveMemoryCall.arguments);
@@ -362,18 +401,42 @@ export class MemoryStore {
           module: 'agent.memory',
           action: 'consolidation_invalid_args',
         });
-        return false;
+        return await this.failOrRawArchive(messages);
       }
 
-      if (args.history_entry !== undefined) {
-        await this.appendHistory(ensureText(args.history_entry));
+      if (!Object.prototype.hasOwnProperty.call(args, 'history_entry') || !Object.prototype.hasOwnProperty.call(args, 'memory_update')) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_missing_required_fields',
+        });
+        return await this.failOrRawArchive(messages);
       }
-      if (args.memory_update !== undefined) {
-        const updatedMemory = ensureText(args.memory_update);
-        if (updatedMemory !== currentMemory) {
-          await this.writeLongTerm(updatedMemory);
-        }
+
+      if (args.history_entry == null || args.memory_update == null) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_null_required_fields',
+        });
+        return await this.failOrRawArchive(messages);
       }
+
+      const normalizedHistoryEntry = ensureText(args.history_entry).trim();
+      if (!normalizedHistoryEntry) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_empty_history_entry',
+        });
+        return await this.failOrRawArchive(messages);
+      }
+
+      await this.appendHistory(normalizedHistoryEntry);
+
+      const updatedMemory = ensureText(args.memory_update);
+      if (updatedMemory !== currentMemory) {
+        await this.writeLongTerm(updatedMemory);
+      }
+
+      this.consecutiveFailures = 0;
 
       logInfo({
         module: 'agent.memory',
@@ -387,7 +450,7 @@ export class MemoryStore {
         action: 'consolidation_failed',
         errorType: error instanceof Error ? error.name : 'UnknownError',
       });
-      return false;
+      return await this.failOrRawArchive(messages);
     }
   }
 }

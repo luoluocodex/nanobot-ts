@@ -18,7 +18,7 @@
 - Matrix：补齐 typing 保活、群策略、线程 metadata、媒体下载/上传、E2EE 附件路径与 Markdown HTML 清洗语义；真实 SDK 通过注入客户端接线。
 - Slack：已补齐 outbound thread/media 发送语义；Socket Mode 入站细节后续继续对齐。
 - QQ：已补齐 group/c2c chat 路由、消息去重、`msg_seq` 与纯文本发送语义，兼容 legacy client；真实 SDK 连接后续继续对齐。
-- WeCom：已补齐配置契约、通道命名与管理器入口；真实 WebSocket SDK 对接仍是当前阻断项。
+- WeCom：已补齐 WebSocket 事件注册、welcome 回包、媒体保存与 reply-stream 发送语义；真实 SDK 通过 injected client contract 接线。
 - Mochat：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。
 - 对 Telegram/Discord 入站媒体执行统一内容归一化（附件与转写标记）。
 - 媒体目录改为实例级 runtime 路径（随 config 路径变化），支持多实例隔离。

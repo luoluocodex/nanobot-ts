@@ -130,6 +130,164 @@ describe('agent loop with tools', () => {
     expect(savedSession.messages.some((msg) => msg.role === 'assistant' && msg.content === 'done')).toBe(true);
   });
 
+  test('message tool suppresses final outbound when sending to same target', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-message-same-target-'));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'dummy';
+    config.providers.openai.apiBase = 'http://localhost:9000/v1';
+    config.agents.defaults.model = 'gpt-4o-mini';
+
+    const sent: Array<{ channel: string; chatId: string; content: string }> = [];
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '',
+                tool_calls: [
+                  {
+                    id: 'call_msg',
+                    type: 'function',
+                    function: {
+                      name: 'message',
+                      arguments: '{"content":"Hello","channel":"feishu","chatId":"chat123"}',
+                    },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'Done',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      fetchImpl: fetchMock,
+      publishOutbound: async (message) => {
+        sent.push({
+          channel: message.channel,
+          chatId: message.chatId,
+          content: message.content,
+        });
+      },
+    });
+
+    const result = await loop.processDirect('Send', 'feishu:chat123');
+
+    expect(sent).toEqual([
+      {
+        channel: 'feishu',
+        chatId: 'chat123',
+        content: 'Hello',
+      },
+    ]);
+    expect(result.suppressOutbound).toBe(true);
+    expect(result.content).toBe('Done');
+  });
+
+  test('message tool keeps final outbound when sending to different target', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-message-other-target-'));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    config.providers.openai.apiKey = 'dummy';
+    config.providers.openai.apiBase = 'http://localhost:9000/v1';
+    config.agents.defaults.model = 'gpt-4o-mini';
+
+    const sent: Array<{ channel: string; chatId: string; content: string }> = [];
+    const fetchMock = vi.fn<typeof fetch>();
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '',
+                tool_calls: [
+                  {
+                    id: 'call_msg',
+                    type: 'function',
+                    function: {
+                      name: 'message',
+                      arguments: '{"content":"Email content","channel":"email","chatId":"user@example.com"}',
+                    },
+                  },
+                ],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    fetchMock.mockImplementationOnce(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: "I've sent the email.",
+              },
+              finish_reason: 'stop',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      fetchImpl: fetchMock,
+      publishOutbound: async (message) => {
+        sent.push({
+          channel: message.channel,
+          chatId: message.chatId,
+          content: message.content,
+        });
+      },
+    });
+
+    const result = await loop.processDirect('Send email', 'feishu:chat123');
+
+    expect(sent).toEqual([
+      {
+        channel: 'email',
+        chatId: 'user@example.com',
+        content: 'Email content',
+      },
+    ]);
+    expect(result.suppressOutbound).toBe(false);
+    expect(result.content).toBe("I've sent the email.");
+  });
+
   test.each([
     {
       name: 'openrouter',

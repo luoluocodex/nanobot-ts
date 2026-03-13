@@ -9,7 +9,7 @@
 
 ## 1. 固定输入
 1. 上游仓库：`HKUDS/nanobot`
-2. 基线 commit：`62a2e7174886c173e60643a1d063da1127de2ef0`
+2. 基线 commit：`04b45e0e5c21c643c969370d7ed77f66cadefa1f`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
 4. Provider 路线：原生 SDK 优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底
 5. Qwen 固定 endpoint：`/v1/chat/completions`
@@ -63,11 +63,9 @@
 3. 文件编码固定 UTF-8。
 
 ## 4. 当前差距清单（结果视角，持续清零）
-1. 仍存在部分目录与文件命名未 1:1 对齐，需要补齐映射与命名收敛。
-2. 仍存在部分上游文件尚未在 TS 侧建立直接对应，需要在 `migration/file-map.yml` 显式标记 `missing` 并补计划。
-3. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
-4. `nanobot/channels/matrix.py` 已补齐 typing/media/thread/markdown compat 语义；后续重点转为真实 SDK 对接与联机回归。
-5. `nanobot/channels/wecom.py` 已进入配置与命名对齐，但 TypeScript 侧仍缺少等价 WebSocket SDK 接线，当前按阻断项登记。
+1. 当前 baseline 下的已登记 blocking/warning 项已清零；后续重点转为持续跟踪 upstream drift。
+2. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
+3. `nanobot/channels/matrix.py` 与 `nanobot/channels/wecom.py` 已通过 injected runtime wrapper 补齐主链路语义；后续重点转为联机回归与真实 SDK 验证。
 
 ## 5. 执行清单（按结果收敛，不按历史阶段）
 

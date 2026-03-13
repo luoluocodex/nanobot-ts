@@ -87,7 +87,6 @@ describe('skills loader compatibility', () => {
     expect(systemPrompt).toContain('# Active Skills');
     expect(systemPrompt).toContain('Always available weather skill content.');
     expect(systemPrompt).toContain('<skills>');
-    expect(systemPrompt).toContain('Channel: telegram');
+    expect(systemPrompt).not.toContain('Channel: telegram');
   });
 });
-

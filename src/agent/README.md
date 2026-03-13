@@ -8,7 +8,7 @@
 - 结合会话存储持久化用户消息、assistant tool_call 回合、工具结果与最终回复。
 - 通过 `LiteLLMProvider.chatWithRetry()` 对瞬态 provider 错误执行指数退避重试。
 - provider 默认 generation 参数已下沉到 `LiteLLMProvider.generation`，避免 loop/system-announce/memory 重复透传。
-- 通过 `ContextBuilder` 统一组装 system prompt、bootstrap 文件、平台策略与记忆上下文。
+- 通过 `ContextBuilder` 统一组装 system prompt、bootstrap 文件、平台策略与记忆上下文；当前回合的动态时间/通道元数据会注入到 user message，避免破坏 system prompt cache。
 - 通过 `MemoryStore` 维护 `MEMORY.md`、`HISTORY.md` 与每日记忆文件。
 - 通过 `MemoryConsolidator` 按 `contextWindowTokens` 估算 prompt 大小，并在 user turn 边界执行归档；归档时显式要求模型调用 `save_memory`，若 provider 不支持强制 `toolChoice` 则自动回退到 `auto`。
 - 通过 `SkillsLoader` 枚举与加载技能文档（支持 always 技能与摘要模式）。

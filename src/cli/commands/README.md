@@ -6,7 +6,7 @@
 ## 核心功能
 - `onboard`：初始化配置与 workspace。
 - `agent`：运行 AgentLoop（单次与交互）。
-- `gateway`：启动 WebSocket 网关并桥接 bus/channels/agent/cron/heartbeat。
+- `gateway`：启动 WebSocket 网关并桥接 bus/channels/agent/cron/heartbeat；heartbeat 采用 provider 决策 + Agent 执行两阶段路径。
 - `channels status`：通过通道注册表动态查看多通道启用与 allowFrom 状态。
 - `channels simulate`：按注册表支持列表模拟入站消息验证通道闭环（支持媒体 JSON，包含 `wecom`）。
 - `provider login`：执行 OAuth provider 登录并写入兼容 token store。

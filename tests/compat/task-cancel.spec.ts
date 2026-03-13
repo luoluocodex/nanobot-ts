@@ -108,7 +108,8 @@ describe('task cancel compatibility', () => {
       const body = JSON.parse(String(init?.body ?? '{}')) as {
         messages?: Array<{ role?: string; content?: string }>;
       };
-      const input = body.messages?.findLast((message) => message.role === 'user')?.content ?? 'unknown';
+      const rawInput = body.messages?.findLast((message) => message.role === 'user')?.content ?? 'unknown';
+      const input = rawInput.split('\n\n').at(-1) ?? rawInput;
       order.push(`start-${input}`);
       await new Promise((resolve) => setTimeout(resolve, 30));
       order.push(`end-${input}`);

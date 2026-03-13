@@ -1,4 +1,4 @@
-import { logWarn } from '../utils/logger.js';
+import { logInfo, logWarn } from '../utils/logger.js';
 import { estimatePromptTokens } from '../utils/helpers.js';
 import { ProviderFactory } from './provider-factory.js';
 import type {
@@ -12,6 +12,7 @@ import type {
 interface LiteLLMProviderResolvedOptions {
   resolvedProvider: ResolvedProvider;
   providerFactory?: ProviderFactory;
+  langSmithTraceLoader?: LangSmithTraceLoader;
 }
 
 interface LiteLLMProviderDirectOptions {
@@ -25,7 +26,17 @@ interface LiteLLMProviderDirectOptions {
   location?: string;
   modelOverrides?: Record<string, unknown>;
   providerFactory?: ProviderFactory;
+  langSmithTraceLoader?: LangSmithTraceLoader;
 }
+
+interface LangSmithTraceableModule {
+  traceable?: <Args extends unknown[], Result>(
+    fn: (...args: Args) => Promise<Result>,
+    options?: Record<string, unknown>,
+  ) => (...args: Args) => Promise<Result>;
+}
+
+type LangSmithTraceLoader = () => Promise<LangSmithTraceableModule | null>;
 
 /**
  * LiteLLMProvider 的 TypeScript 等价实现（统一门面）。
@@ -36,6 +47,7 @@ interface LiteLLMProviderDirectOptions {
  */
 export class LiteLLMProvider {
   private static readonly CHAT_RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
+  private static readonly LANGSMITH_DISABLED_VALUES = new Set(['0', 'false', 'off', 'no']);
   private static readonly TRANSIENT_ERROR_MARKERS = [
     '429',
     'rate limit',
@@ -53,6 +65,10 @@ export class LiteLLMProvider {
 
   private readonly resolvedProvider: ResolvedProvider;
   private readonly providerFactory: ProviderFactory;
+  private readonly langSmithTraceLoader: LangSmithTraceLoader;
+  private langSmithWrappedRunChatPromise:
+    | Promise<((params: LLMChatParams) => Promise<OpenAICompatChatResult>) | null>
+    | null = null;
   generation: GenerationSettings = {
     temperature: 0.7,
     maxTokens: 4096,
@@ -71,6 +87,7 @@ export class LiteLLMProvider {
 
     if ('resolvedProvider' in options) {
       this.resolvedProvider = options.resolvedProvider;
+      this.langSmithTraceLoader = options.langSmithTraceLoader ?? LiteLLMProvider.defaultLangSmithTraceLoader;
       return;
     }
 
@@ -114,13 +131,14 @@ export class LiteLLMProvider {
         location: options.location ?? 'us-central1',
       },
     };
+    this.langSmithTraceLoader = options.langSmithTraceLoader ?? LiteLLMProvider.defaultLangSmithTraceLoader;
   }
 
   /**
    * 发送对话请求。
    */
   async chat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
-    return await this.runChat(params);
+    return await this.executeRunChat(params);
   }
 
   /**
@@ -191,11 +209,96 @@ export class LiteLLMProvider {
   }
 
   /**
+   * 判断当前进程是否请求启用 LangSmith tracing。
+   *
+   * 兼容策略：
+   * 1. 与上游保持“有 API key 即可考虑启用”的主语义。
+   * 2. 若调用方显式把 `LANGSMITH_TRACING` 设为 false/off/0/no，则尊重关闭。
+   */
+  private isLangSmithEnabled(): boolean {
+    const apiKey = (process.env.LANGSMITH_API_KEY ?? '').trim();
+    if (!apiKey) {
+      return false;
+    }
+
+    const tracingFlag = (process.env.LANGSMITH_TRACING ?? '').trim().toLowerCase();
+    return !LiteLLMProvider.LANGSMITH_DISABLED_VALUES.has(tracingFlag);
+  }
+
+  /**
+   * 延迟加载 LangSmith，可在未安装依赖时保持主流程可用。
+   */
+  private static async defaultLangSmithTraceLoader(): Promise<LangSmithTraceableModule | null> {
+    const dynamicImport = new Function('specifier', 'return import(specifier);') as (
+      specifier: string,
+    ) => Promise<unknown>;
+    return (await dynamicImport('langsmith/traceable')) as LangSmithTraceableModule;
+  }
+
+  /**
+   * 构造 LangSmith traceable 包装函数，并缓存结果避免重复 import。
+   */
+  private async getLangSmithWrappedRunChat(): Promise<((params: LLMChatParams) => Promise<OpenAICompatChatResult>) | null> {
+    if (!this.isLangSmithEnabled()) {
+      return null;
+    }
+
+    if (!this.langSmithWrappedRunChatPromise) {
+      this.langSmithWrappedRunChatPromise = (async () => {
+        try {
+          const module = await this.langSmithTraceLoader();
+          const traceable = module?.traceable;
+          if (typeof traceable !== 'function') {
+            logWarn({
+              module: 'providers.litellm_provider',
+              action: 'langsmith_traceable_missing',
+              detail: 'export=traceable',
+            });
+            return null;
+          }
+
+          logInfo({
+            module: 'providers.litellm_provider',
+            action: 'langsmith_enabled',
+            detail: `provider=${this.resolvedProvider.name}`,
+          });
+
+          return traceable(this.runChat.bind(this), {
+            name: `LiteLLMProvider.${this.resolvedProvider.name}`,
+            run_type: 'llm',
+          });
+        } catch (error) {
+          logWarn({
+            module: 'providers.litellm_provider',
+            action: 'langsmith_unavailable',
+            errorType: error instanceof Error ? error.name : 'UnknownError',
+            detail: 'dependency=langsmith optional=true',
+          });
+          return null;
+        }
+      })();
+    }
+
+    return await this.langSmithWrappedRunChatPromise;
+  }
+
+  /**
+   * 在保持主链路可用的前提下，按需执行 LangSmith 包装后的 LLM 调用。
+   */
+  private async executeRunChat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    const wrapped = await this.getLangSmithWrappedRunChat();
+    if (!wrapped) {
+      return await this.runChat(params);
+    }
+    return await wrapped(params);
+  }
+
+  /**
    * 捕获异常并转成统一 error 响应，便于重试逻辑复用。
    */
   private async safeRunChat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
     try {
-      return await this.runChat(params);
+      return await this.executeRunChat(params);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         throw error;

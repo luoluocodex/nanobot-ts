@@ -1,7 +1,62 @@
-import { describe, expect, test, vi } from 'vitest';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
-import { ChannelManager, DingTalkChannel, TelegramChannel } from '../../src/channels/index.js';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+
+import type { InboundMessage } from '../../src/bus/index.js';
+import { ChannelManager, DingTalkChannel, TelegramChannel, WecomChannel } from '../../src/channels/index.js';
 import { createDefaultConfig } from '../../src/config/schema.js';
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.map(async (dir) => rm(dir, { recursive: true, force: true })));
+  tempDirs.length = 0;
+});
+
+class FakeWecomClient {
+  readonly handlers = new Map<string, (frame: unknown) => Promise<void> | void>();
+  readonly welcomeCalls: Array<{ frame: unknown; payload: Record<string, unknown> }> = [];
+  readonly streamCalls: Array<{ frame: unknown; streamId: string; content: string; finish: boolean }> = [];
+  readonly downloadCalls: Array<{ fileUrl: string; aesKey: string }> = [];
+  connectCalled = false;
+  disconnectCalled = false;
+  downloadResult:
+    | [Uint8Array | Buffer | string | null | undefined, string | null | undefined]
+    | {
+        data?: Uint8Array | Buffer | string | null | undefined;
+        filename?: string | null | undefined;
+      } = {
+    data: Buffer.from('media'),
+    filename: 'media.bin',
+  };
+
+  on(event: string, handler: (frame: unknown) => Promise<void> | void): void {
+    this.handlers.set(event, handler);
+  }
+
+  async connectAsync(): Promise<void> {
+    this.connectCalled = true;
+  }
+
+  async disconnect(): Promise<void> {
+    this.disconnectCalled = true;
+  }
+
+  async replyWelcome(frame: unknown, payload: Record<string, unknown>): Promise<void> {
+    this.welcomeCalls.push({ frame, payload });
+  }
+
+  async replyStream(frame: unknown, streamId: string, content: string, finish: boolean): Promise<void> {
+    this.streamCalls.push({ frame, streamId, content, finish });
+  }
+
+  async downloadFile(fileUrl: string, aesKey: string) {
+    this.downloadCalls.push({ fileUrl, aesKey });
+    return this.downloadResult;
+  }
+}
 
 describe('channels integration (phase4)', () => {
   test('all runtime channels can receive inbound and dispatch outbound', async () => {
@@ -314,5 +369,181 @@ describe('channels integration (phase4)', () => {
       chatId: 'user-voice',
       content: 'voice transcript fallback',
     });
+  });
+
+  test('wecom channel starts injected websocket client and forwards text inbound', async () => {
+    const mediaRootDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-wecom-media-'));
+    tempDirs.push(mediaRootDir);
+
+    const client = new FakeWecomClient();
+    const inbound: InboundMessage[] = [];
+    const channel = new WecomChannel(
+      {
+        enabled: true,
+        allowFrom: ['user1'],
+        botId: 'bot',
+        secret: 'secret',
+        welcomeMessage: 'hello',
+      },
+      {
+        clientFactory: () => client,
+        mediaDir: mediaRootDir,
+        generateReqId: () => 'stream-fixed',
+      },
+    );
+
+    await channel.start({
+      publishInbound: async (message: InboundMessage) => {
+        inbound.push(message);
+      },
+      mediaRootDir,
+    });
+
+    expect(client.connectCalled).toBe(true);
+    expect(client.handlers.has('message.text')).toBe(true);
+    expect(client.handlers.has('event.enter_chat')).toBe(true);
+
+    await client.handlers.get('message.text')?.({
+      body: {
+        msgid: 'msg-1',
+        chatid: 'chat123',
+        chattype: 'single',
+        from: { userid: 'user1' },
+        text: { content: 'hello wecom' },
+      },
+    });
+
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]).toMatchObject({
+      senderId: 'user1',
+      chatId: 'chat123',
+      content: 'hello wecom',
+    });
+    expect(inbound[0]?.metadata).toMatchObject({
+      messageId: 'msg-1',
+      msgType: 'text',
+      chatType: 'single',
+    });
+
+    await channel.stop();
+    expect(client.disconnectCalled).toBe(true);
+  });
+
+  test('wecom channel sends welcome and reply stream using stored frame', async () => {
+    const mediaRootDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-wecom-stream-'));
+    tempDirs.push(mediaRootDir);
+
+    const client = new FakeWecomClient();
+    const channel = new WecomChannel(
+      {
+        enabled: true,
+        allowFrom: ['*'],
+        botId: 'bot',
+        secret: 'secret',
+        welcomeMessage: 'welcome aboard',
+      },
+      {
+        clientFactory: () => client,
+        mediaDir: mediaRootDir,
+        generateReqId: () => 'stream-fixed',
+      },
+    );
+
+    await channel.start({
+      publishInbound: async () => undefined,
+      mediaRootDir,
+    });
+
+    const enterChatFrame = { body: { chatid: 'chat123' } };
+    await client.handlers.get('event.enter_chat')?.(enterChatFrame);
+    expect(client.welcomeCalls).toHaveLength(1);
+    expect(client.welcomeCalls[0]?.payload).toEqual({
+      msgtype: 'text',
+      text: { content: 'welcome aboard' },
+    });
+
+    const textFrame = {
+      body: {
+        msgid: 'msg-2',
+        chatid: 'chat123',
+        from: { userid: 'user1' },
+        text: { content: 'store frame' },
+      },
+    };
+    await client.handlers.get('message.text')?.(textFrame);
+
+    await channel.send({
+      channel: 'wecom',
+      chatId: 'chat123',
+      content: 'reply from bot',
+      metadata: {},
+    });
+
+    expect(client.streamCalls).toEqual([
+      {
+        frame: textFrame,
+        streamId: 'stream-fixed',
+        content: 'reply from bot',
+        finish: true,
+      },
+    ]);
+  });
+
+  test('wecom image message downloads media and annotates inbound content', async () => {
+    const mediaRootDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-wecom-image-'));
+    tempDirs.push(mediaRootDir);
+
+    const client = new FakeWecomClient();
+    client.downloadResult = {
+      data: Buffer.from('image-bytes'),
+      filename: 'photo.png',
+    };
+    const inbound: InboundMessage[] = [];
+    const channel = new WecomChannel(
+      {
+        enabled: true,
+        allowFrom: ['user1'],
+        botId: 'bot',
+        secret: 'secret',
+        welcomeMessage: '',
+      },
+      {
+        clientFactory: () => client,
+        mediaDir: mediaRootDir,
+      },
+    );
+
+    await channel.start({
+      publishInbound: async (message: InboundMessage) => {
+        inbound.push(message);
+      },
+      mediaRootDir,
+    });
+
+    await client.handlers.get('message.image')?.({
+      body: {
+        msgid: 'msg-image',
+        chatid: 'chat-image',
+        from: { userid: 'user1' },
+        image: {
+          url: 'https://example.com/image',
+          aeskey: 'abc123',
+        },
+      },
+    });
+
+    expect(client.downloadCalls).toEqual([
+      {
+        fileUrl: 'https://example.com/image',
+        aesKey: 'abc123',
+      },
+    ]);
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]?.content).toContain('[image: photo.png]');
+
+    const markerMatch = inbound[0]?.content.match(/\[Image: source: (.+)\]/);
+    expect(markerMatch?.[1]).toBeTruthy();
+    const saved = await readFile(String(markerMatch?.[1]), 'utf8');
+    expect(saved).toBe('image-bytes');
   });
 });

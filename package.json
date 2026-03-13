@@ -40,6 +40,9 @@
     "ws": "^8.19.0",
     "zod": "^3.24.1"
   },
+  "optionalDependencies": {
+    "langsmith": "^0.5.10"
+  },
   "devDependencies": {
     "@types/mailparser": "^3.4.6",
     "@types/node": "^22.13.1",

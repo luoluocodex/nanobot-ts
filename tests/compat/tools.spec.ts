@@ -223,6 +223,25 @@ describe('tools compatibility', () => {
     ]);
   });
 
+  test('message tool returns target error when no target context is available', async () => {
+    const context = await createContext();
+    const tool = new MessageTool();
+
+    const result = await tool.execute(
+      {
+        content: 'hello from tool',
+      },
+      {
+        ...context,
+        channel: '',
+        chatId: '',
+      },
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe('TARGET_NOT_FOUND');
+  });
+
   test('spawn tool starts background task through handler', async () => {
     const context = await createContext();
     const requests: string[] = [];

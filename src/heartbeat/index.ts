@@ -5,4 +5,9 @@ export {
   HeartbeatService,
   isHeartbeatEmpty,
 } from './service.js';
-export type { HeartbeatHandler } from './service.js';
+export type {
+  HeartbeatDecisionProvider,
+  HeartbeatExecuteHandler,
+  HeartbeatHandler,
+  HeartbeatNotifyHandler,
+} from './service.js';

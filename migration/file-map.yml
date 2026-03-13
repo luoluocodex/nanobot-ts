@@ -1,5 +1,5 @@
 version: 2
-baseline_ref: 62a2e7174886c173e60643a1d063da1127de2ef0
+baseline_ref: 04b45e0e5c21c643c969370d7ed77f66cadefa1f
 updated_at: 2026-03-13
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
@@ -117,7 +117,7 @@ scopes:
           - "src/providers/adapters/openai-compat-adapter.ts"
         state: done
         diff_type: split
-        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback"
+        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback, provider-owned generation defaults, and optional LangSmith traceable wrapping"
       - upstream: "nanobot/providers/transcription.py"
         ts:
           - "src/providers/transcription.ts"
@@ -198,7 +198,7 @@ scopes:
           - "src/agent/context.ts"
         state: done
         diff_type: rename
-        note: "ContextBuilder introduced and wired into AgentLoop message assembly"
+        note: "ContextBuilder introduced and wired into AgentLoop message assembly, with runtime metadata injected into the current user message for prompt-cache stability"
       - upstream: "nanobot/agent/memory.py"
         ts:
           - "src/agent/memory.ts"
@@ -342,11 +342,9 @@ scopes:
           - "src/channels/manager.ts"
           - "src/channels/types.ts"
           - "src/config/schema.ts"
-        state: missing
+        state: done
         diff_type: runtime_wrapper
-        severity: blocking
-        target_date: 2026-03-25
-        note: "Config/schema/manager entry is aligned, but TypeScript still lacks an upstream-equivalent WeCom WebSocket SDK integration"
+        note: "WeCom runtime wrapper now aligns WebSocket event registration, welcome reply, media persistence and reply-stream send semantics through an injected WS client contract"
       - upstream: "nanobot/channels/matrix.py"
         ts:
           - "src/channels/matrix.ts"
@@ -434,6 +432,7 @@ scopes:
           - "src/heartbeat/service.ts"
         state: done
         diff_type: rename
+        note: "Heartbeat service keeps skip-empty behavior and now aligns upstream phase-1 tool-call decision plus phase-2 execute/notify flow"
       - upstream: "nanobot/heartbeat/__init__.py"
         ts:
           - "src/heartbeat/index.ts"
@@ -722,19 +721,15 @@ scopes:
       - upstream: "tests/test_context_prompt_cache.py"
         ts:
           - "tests/compat/context-memory.spec.ts"
-        state: missing
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Prompt cache behavior test cases not fully ported yet"
+        note: "Bootstrap template backing, stable system prompt, and runtime metadata injection into the current user message are covered in dedicated TS tests"
       - upstream: "tests/test_heartbeat_service.py"
         ts:
           - "tests/compat/heartbeat.spec.ts"
-        state: missing
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Heartbeat service edge-case matrix is only partially covered in TS tests"
+        note: "Heartbeat idempotent start, provider decision-tool parsing, triggerNow run/skip behavior, and empty-task skipping are covered in TS tests"
       - upstream: "tests/test_matrix_channel.py"
         ts:
           - "tests/compat/matrix-channel.spec.ts"
@@ -753,25 +748,27 @@ scopes:
           - "tests/compat/context-memory.spec.ts"
         state: done
         diff_type: rename
-        note: "Memory consolidation token window behavior, provider-owned generation defaults, explicit save_memory toolChoice, and auto fallback when forced toolChoice is unsupported are covered in TS tests"
+        note: "Memory consolidation token window behavior, provider-owned generation defaults, explicit save_memory toolChoice, raw-archive fallback after repeated invalid payloads, and auto fallback when forced toolChoice is unsupported are covered in TS tests"
+      - upstream: ".github/workflows/ci.yml"
+        ts:
+          - ".github/workflows/ci.yml"
+        state: done
+        diff_type: runtime_wrapper
+        note: "Upstream Python matrix CI maps to the TypeScript regression workflow (Node 22 + Linux and Docker parity gates)"
       - upstream: "tests/test_message_tool.py"
         ts:
           - "tests/compat/tools.spec.ts"
           - "tests/compat/channels.spec.ts"
-        state: missing
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Message tool behavior tests are partially covered but not 1:1"
+        note: "Message tool current-session delivery, explicit target validation, and channel-level delivery coverage are aligned in TS tests"
       - upstream: "tests/test_message_tool_suppress.py"
         ts:
           - "tests/compat/channels.spec.ts"
           - "tests/compat/agent-loop.spec.ts"
-        state: missing
+        state: done
         diff_type: rename
-        severity: warning
-        target_date: 2026-03-20
-        note: "Suppress-final-reply edge cases are only partially ported"
+        note: "Same-target suppression and cross-target final-reply retention are covered in dedicated AgentLoop parity tests"
       - upstream: "tests/test_task_cancel.py"
         ts:
           - "tests/compat/task-cancel.spec.ts"
@@ -833,9 +830,6 @@ scopes:
       - ts: ".github/workflows/upstream-drift.yml"
         diff_type: ts_extension
         note: "Added drift gate for ongoing upstream sync"
-      - ts: ".github/workflows/ci.yml"
-        diff_type: ts_extension
-        note: "TypeScript CI pipeline"
       - ts: "docker/compose.runtime.yml"
         diff_type: ts_extension
         note: "Runtime compose for deployment"

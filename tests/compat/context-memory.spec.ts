@@ -5,6 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { ContextBuilder, MemoryConsolidator, MemoryStore } from '../../src/agent/index.js';
+import { WORKSPACE_FILE_TEMPLATES } from '../../src/onboard/templates.js';
 import { SessionManager } from '../../src/session/index.js';
 import { ensureDir } from '../../src/utils/fs.js';
 
@@ -54,13 +55,60 @@ describe('agent context and memory compatibility', () => {
     expect(messages[0]?.role).toBe('system');
     expect(messages[0]?.content).toContain('AGENTS.md');
     expect(messages[0]?.content).toContain('Known user preference');
-    expect(messages[0]?.content).toContain('Channel: telegram');
     expect(messages[1]).toEqual({ role: 'user', content: 'hello' });
     expect(messages[2]).toEqual({ role: 'assistant', content: 'hi' });
 
     const memoryPath = path.join(workspace, 'memory', 'MEMORY.md');
     const raw = await readFile(memoryPath, 'utf8');
     expect(raw).toContain('Known user preference');
+  });
+
+  test('bootstrap files are backed by onboard templates', () => {
+    for (const filename of ContextBuilder.BOOTSTRAP_FILES) {
+      expect(WORKSPACE_FILE_TEMPLATES[filename]).toBeTypeOf('string');
+      expect(WORKSPACE_FILE_TEMPLATES[filename].length).toBeGreaterThan(0);
+    }
+  });
+
+  test('system prompt stays stable when clock changes', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-context-stable-'));
+    tempDirs.push(workspace);
+
+    const builder = new ContextBuilder(workspace);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-02-24T13:59:00.000Z'));
+      const prompt1 = await builder.buildSystemPrompt();
+
+      vi.setSystemTime(new Date('2026-02-24T14:00:00.000Z'));
+      const prompt2 = await builder.buildSystemPrompt();
+
+      expect(prompt1).toBe(prompt2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('runtime context is injected into current user message instead of system prompt', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-context-runtime-'));
+    tempDirs.push(workspace);
+
+    const builder = new ContextBuilder(workspace);
+    const messages = await builder.buildConversationMessages(
+      [{ role: 'user', content: 'Return exactly: OK' }],
+      { channel: 'cli', chatId: 'direct' },
+    );
+
+    expect(messages[0]?.role).toBe('system');
+    expect(messages[0]?.content).not.toContain('Current Time:');
+    expect(messages[0]?.content).not.toContain('## Current Session');
+
+    expect(messages[1]?.role).toBe('user');
+    expect(messages[1]?.content).toContain(ContextBuilder._RUNTIME_CONTEXT_TAG);
+    expect(messages[1]?.content).toContain('Current Time:');
+    expect(messages[1]?.content).toContain('Channel: cli');
+    expect(messages[1]?.content).toContain('Chat ID: direct');
+    expect(messages[1]?.content).toContain('Return exactly: OK');
   });
 
   test('context builder preserves tool_call fields in history messages', async () => {
@@ -271,5 +319,132 @@ describe('agent context and memory compatibility', () => {
       },
     });
     expect(secondRequest.toolChoice).toBe('auto');
+  });
+
+  test('memory store rejects payloads missing required fields without writing files', async () => {
+    const messages = [
+      {
+        role: 'user',
+        content: 'hello',
+        timestamp: '2026-03-13T12:00:00.000Z',
+      },
+    ];
+    const runInvalidPayloadCase = async (payload: {
+      rawArguments: string;
+      arguments: Record<string, unknown>;
+    }) => {
+      const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-memory-store-required-fields-'));
+      tempDirs.push(workspace);
+
+      const store = new MemoryStore(workspace);
+      const result = await store.consolidate(
+        messages,
+        {
+          chatWithRetry: vi.fn(async () => ({
+            content: '',
+            finishReason: 'tool_calls',
+            toolCalls: [
+              {
+                id: 'call_memory',
+                name: 'save_memory',
+                rawArguments: payload.rawArguments,
+                arguments: payload.arguments,
+              },
+            ],
+            usage: null,
+            raw: {},
+          })),
+        } as never,
+        'test-model',
+      );
+
+      expect(result).toBe(false);
+      await expect(readFile(path.join(workspace, 'memory', 'MEMORY.md'), 'utf8')).rejects.toThrow();
+      await expect(readFile(path.join(workspace, 'memory', 'HISTORY.md'), 'utf8')).rejects.toThrow();
+    };
+
+    await runInvalidPayloadCase({
+      rawArguments: '{"memory_update":"only update"}',
+      arguments: {
+        memory_update: 'only update',
+      },
+    });
+    await runInvalidPayloadCase({
+      rawArguments: '{"history_entry":"[2026-03-13 12:00] partial"}',
+      arguments: {
+        history_entry: '[2026-03-13 12:00] partial',
+      },
+    });
+    await runInvalidPayloadCase({
+      rawArguments: '{"history_entry":null,"memory_update":"ok"}',
+      arguments: {
+        history_entry: null,
+        memory_update: 'ok',
+      },
+    });
+    await runInvalidPayloadCase({
+      rawArguments: '{"history_entry":"   ","memory_update":"ok"}',
+      arguments: {
+        history_entry: '   ',
+        memory_update: 'ok',
+      },
+    });
+  });
+
+  test('memory store raw-archives after repeated failures and resets after success', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-memory-store-raw-archive-'));
+    tempDirs.push(workspace);
+
+    const store = new MemoryStore(workspace);
+    const messages = [
+      {
+        role: 'user',
+        content: 'msg0',
+        timestamp: '2026-03-13T12:00:00.000Z',
+      },
+    ];
+    const failureProvider = {
+      chatWithRetry: vi.fn(async () => ({
+        content: 'No tool call.',
+        finishReason: 'stop',
+        toolCalls: [],
+        usage: null,
+        raw: {},
+      })),
+    } as never;
+
+    await expect(store.consolidate(messages, failureProvider, 'test-model')).resolves.toBe(false);
+
+    const successProvider = {
+      chatWithRetry: vi.fn(async () => ({
+        content: '',
+        finishReason: 'tool_calls',
+        toolCalls: [
+          {
+            id: 'call_memory',
+            name: 'save_memory',
+            rawArguments: '{"history_entry":"[2026-03-13 12:01] ok","memory_update":"remembered"}',
+            arguments: {
+              history_entry: '[2026-03-13 12:01] ok',
+              memory_update: 'remembered',
+            },
+          },
+        ],
+        usage: null,
+        raw: {},
+      })),
+    } as never;
+
+    await expect(store.consolidate(messages, successProvider, 'test-model')).resolves.toBe(true);
+    await expect(store.consolidate(messages, failureProvider, 'test-model')).resolves.toBe(false);
+    await expect(store.consolidate(messages, failureProvider, 'test-model')).resolves.toBe(false);
+    await expect(store.consolidate(messages, failureProvider, 'test-model')).resolves.toBe(true);
+
+    const history = await readFile(path.join(workspace, 'memory', 'HISTORY.md'), 'utf8');
+    expect(history).toContain('[2026-03-13 12:01] ok');
+    expect(history).toContain('[RAW]');
+    expect(history).toContain('1 messages');
+    expect(history).toContain('msg0');
+    await expect(readFile(path.join(workspace, 'memory', 'MEMORY.md'), 'utf8')).resolves.toContain('remembered');
   });
 });
