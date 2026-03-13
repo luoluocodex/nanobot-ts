@@ -16,6 +16,7 @@
 - 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`ollama`、`openaiCodex`、`githubCopilot`、`volcengineCodingPlan`、`byteplus`、`byteplusCodingPlan`。
 - 兜底适配器：`OpenAICompatAdapter`。
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现，并透传 `reasoning_content`/`thinking_blocks`。
+- `GroqTranscriptionProvider`：对齐上游 Groq Whisper 转写路径，默认 60 秒超时，并在缺 key / HTTP 失败 / 超时时返回空字符串。
 - `tool_calls` 归一化时保留 provider-specific 字段，避免兼容网关丢失语义。
 - `tool_call_id` 默认统一收敛为短字母数字格式；`openaiCodex` 为保持 Responses API 回放语义，会保留 `call_id|item_id` 复合 ID。
 - 支持 `reasoningEffort` 透传（OpenAI-compatible 走 `reasoning_effort`，Azure 原生直连支持）。
@@ -33,6 +34,7 @@
 - `VolcengineAdapter`
 - `OpenAICodexAdapter`
 - `OpenAICompatAdapter`
+- `GroqTranscriptionProvider`
 
 ## Keywords
-provider registry, forced provider, ollama, byteplus, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, coding plan, fallback, retry, transient error, reasoning content, tool_calls, tool choice, generation defaults, langsmith, traceable
+provider registry, forced provider, ollama, byteplus, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, coding plan, fallback, retry, transient error, reasoning content, tool_calls, tool choice, generation defaults, langsmith, traceable, groq transcription, whisper

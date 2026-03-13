@@ -38,3 +38,4 @@ export type {
   LLMChatParams,
   LLMProviderAdapter,
 } from './types.js';
+export type { GroqTranscriptionProviderOptions } from './transcription.js';

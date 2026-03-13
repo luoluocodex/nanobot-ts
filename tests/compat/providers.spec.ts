@@ -1,7 +1,11 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, test, vi } from 'vitest';
 
 import { createDefaultConfig } from '../../src/config/schema.js';
-import { LiteLLMProvider, OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
+import { GroqTranscriptionProvider, LiteLLMProvider, OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
 
 describe('provider registry compatibility', () => {
   test('detects openrouter by api key prefix and marks native kind', () => {
@@ -549,5 +553,84 @@ describe('provider retry compatibility', () => {
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('transcription provider compatibility', () => {
+  test('returns empty string when groq api key is missing', async () => {
+    const provider = new GroqTranscriptionProvider();
+
+    await expect(provider.transcribe('/tmp/missing-audio.wav')).resolves.toBe('');
+  });
+
+  test('posts multipart transcription request and trims response text', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-transcription-'));
+    const audioFile = path.join(workspace, 'voice.wav');
+    await writeFile(audioFile, Buffer.from('fake audio'), 'utf8');
+
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      const request = new Request('https://example.com', {
+        method: 'POST',
+        body: init?.body,
+      });
+      const form = await request.formData();
+
+      expect(form.get('model')).toBe('whisper-large-v3');
+      expect(form.get('file')).toBeInstanceOf(File);
+      expect((form.get('file') as File).name).toBe('voice.wav');
+
+      return new Response(JSON.stringify({ text: '  meeting starts now  ' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+
+    try {
+      const provider = new GroqTranscriptionProvider({
+        apiKey: 'groq-key',
+        fetchImpl: fetchMock,
+      });
+
+      await expect(provider.transcribe(audioFile)).resolves.toBe('meeting starts now');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] ?? [];
+      expect(String(url)).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
+      expect((init?.headers as Record<string, string> | undefined)?.authorization).toBe('Bearer groq-key');
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  test('returns empty string when transcription request times out', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-transcription-timeout-'));
+    const audioFile = path.join(workspace, 'voice.wav');
+    await writeFile(audioFile, Buffer.from('fake audio'), 'utf8');
+
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      return await new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal) {
+          signal.addEventListener(
+            'abort',
+            () => reject(new DOMException('The operation was aborted.', 'AbortError')),
+            { once: true },
+          );
+        }
+      });
+    });
+
+    try {
+      const provider = new GroqTranscriptionProvider({
+        apiKey: 'groq-key',
+        fetchImpl: fetchMock,
+        timeoutMs: 5,
+      });
+
+      await expect(provider.transcribe(audioFile)).resolves.toBe('');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await rm(workspace, { recursive: true, force: true });
+    }
   });
 });

@@ -4,15 +4,36 @@ import { readFile } from 'node:fs/promises';
 import { logError, logWarn } from '../utils/logger.js';
 
 /**
+ * Groq 转写 Provider 可选参数。
+ */
+export interface GroqTranscriptionProviderOptions {
+  apiKey?: string;
+  apiUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/**
  * Groq 语音转写 Provider（对齐上游 `providers/transcription.py`）。
  */
 export class GroqTranscriptionProvider {
+  private static readonly DEFAULT_TIMEOUT_MS = 60_000;
+
   private readonly apiKey: string;
   private readonly apiUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
 
-  constructor(apiKey?: string) {
-    this.apiKey = (apiKey ?? process.env.GROQ_API_KEY ?? '').trim();
-    this.apiUrl = 'https://api.groq.com/openai/v1/audio/transcriptions';
+  constructor(apiKeyOrOptions?: string | GroqTranscriptionProviderOptions) {
+    const options: GroqTranscriptionProviderOptions =
+      typeof apiKeyOrOptions === 'string'
+        ? { apiKey: apiKeyOrOptions }
+        : (apiKeyOrOptions ?? {});
+
+    this.apiKey = (options.apiKey ?? process.env.GROQ_API_KEY ?? '').trim();
+    this.apiUrl = options.apiUrl ?? 'https://api.groq.com/openai/v1/audio/transcriptions';
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? GroqTranscriptionProvider.DEFAULT_TIMEOUT_MS;
   }
 
   /**
@@ -34,12 +55,13 @@ export class GroqTranscriptionProvider {
       form.append('model', 'whisper-large-v3');
       form.append('file', new Blob([content]), path.basename(filePath));
 
-      const response = await fetch(this.apiUrl, {
+      const response = await this.fetchImpl(this.apiUrl, {
         method: 'POST',
         headers: {
           authorization: `Bearer ${this.apiKey}`,
         },
         body: form,
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
       if (!response.ok) {
         logWarn({

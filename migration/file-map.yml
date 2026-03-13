@@ -123,7 +123,7 @@ scopes:
           - "src/providers/transcription.ts"
         state: done
         diff_type: rename
-        note: "Groq transcription provider aligned in providers scope"
+        note: "Groq transcription provider aligned with 60s request timeout and empty-string fallback semantics"
       - upstream: "nanobot/providers/custom_provider.py"
         ts:
           - "src/providers/registry.ts"
