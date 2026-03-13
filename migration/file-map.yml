@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: b957dbc4cf947cfcf05edeb49fe14079e8c06fcb
-updated_at: 2026-03-11
+baseline_ref: 62a2e7174886c173e60643a1d063da1127de2ef0
+updated_at: 2026-03-13
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -187,6 +187,7 @@ scopes:
           - "src/agent/loop.ts"
         state: done
         diff_type: rename
+        note: "Restart command keeps explicit Node entry-script relaunch semantics; task loop/tool replay behavior stays aligned"
       - upstream: "nanobot/agent/subagent.py"
         ts:
           - "src/agent/subagent.ts"
@@ -203,7 +204,7 @@ scopes:
           - "src/agent/memory.ts"
         state: done
         diff_type: rename
-        note: "MemoryStore introduced with daily and long-term memory operations"
+        note: "MemoryStore introduced with daily and long-term memory operations, explicit save_memory toolChoice, and auto fallback for unsupported providers"
       - upstream: "nanobot/agent/skills.py"
         ts:
           - "src/agent/skills.ts"
@@ -286,6 +287,14 @@ scopes:
           - "src/channels/manager.ts"
         state: done
         diff_type: rename
+      - upstream: "nanobot/channels/registry.py"
+        ts:
+          - "src/channels/registry.ts"
+          - "src/channels/manager.ts"
+          - "src/cli/commands/channels.ts"
+        state: done
+        diff_type: runtime_wrapper
+        note: "TypeScript uses explicit registry helpers instead of pkgutil scanning, while manager and CLI now discover channels through a dedicated registry module"
       - upstream: "nanobot/channels/base.py"
         ts:
           - "src/channels/base.ts"
@@ -326,6 +335,7 @@ scopes:
           - "src/channels/qq.ts"
         state: done
         diff_type: runtime_wrapper
+        note: "QQ runtime wrapper keeps group/c2c routing, msg_seq dedupe, and latest plain-text reply semantics for legacy clients"
       - upstream: "nanobot/channels/wecom.py"
         ts:
           - "src/channels/wecom.ts"
@@ -701,7 +711,7 @@ scopes:
           - "tests/compat/qq-channel.spec.ts"
         state: done
         diff_type: rename
-        note: "QQ group inbound routing, chat-type cache and group message send semantics are covered in dedicated Vitest cases"
+        note: "QQ group inbound routing, chat-type cache, and latest plain-text send semantics for group/c2c replies are covered in dedicated Vitest cases"
       - upstream: "tests/test_telegram_channel.py"
         ts:
           - "tests/compat/channels.spec.ts"
@@ -743,7 +753,7 @@ scopes:
           - "tests/compat/context-memory.spec.ts"
         state: done
         diff_type: rename
-        note: "Memory consolidation token window behavior and provider-owned generation default assertions are covered in dedicated TS tests"
+        note: "Memory consolidation token window behavior, provider-owned generation defaults, explicit save_memory toolChoice, and auto fallback when forced toolChoice is unsupported are covered in TS tests"
       - upstream: "tests/test_message_tool.py"
         ts:
           - "tests/compat/tools.spec.ts"

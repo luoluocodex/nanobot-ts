@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
 
 import { ensureDir } from '../utils/fs.js';
 import { buildAssistantMessage, parseSessionKeySafe } from '../utils/helpers.js';
@@ -357,6 +358,9 @@ export class AgentLoop {
     if (input.trim().toLowerCase() === '/stop') {
       return await this.handleStopCommand(sessionKey);
     }
+    if (input.trim().toLowerCase() === '/restart') {
+      return await this.handleRestartCommand(sessionKey);
+    }
 
     const taskId = randomUUID().slice(0, 8);
     const controller = new AbortController();
@@ -512,9 +516,11 @@ export class AgentLoop {
         toolCalls: response.toolCalls.map((item) => ({
           id: item.id,
           type: 'function',
+          provider_specific_fields: item.providerSpecificFields,
           function: {
             name: item.name,
             arguments: item.rawArguments,
+            provider_specific_fields: item.functionProviderSpecificFields,
           },
         })),
         reasoningContent: response.reasoningContent ?? null,
@@ -701,6 +707,63 @@ export class AgentLoop {
       finishReason: 'stop',
       suppressOutbound: false,
     };
+  }
+
+  /**
+   * 处理 `/restart` 命令。
+   *
+   * 说明：
+   * 1. 先向当前会话返回确认文本，避免用户误判为“命令无响应”。
+   * 2. 重启时显式复用 Node 入口脚本，避免平台 shim 差异导致无法拉起。
+   * 3. 测试环境不真正重启进程，防止把 vitest 进程直接拉起两份。
+   */
+  private async handleRestartCommand(sessionKey: string): Promise<AgentLoopResult> {
+    if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
+      setTimeout(() => {
+        const child = spawn(process.execPath, this.buildRestartArgs(), {
+          cwd: process.cwd(),
+          env: process.env,
+          stdio: 'inherit',
+        });
+        child.on('spawn', () => {
+          process.exit(0);
+        });
+        child.on('error', (error) => {
+          logError({
+            module: 'agent.loop',
+            action: 'restart_spawn_failed',
+            sessionId: sessionKey,
+            errorType: error.name,
+            detail: error.message,
+          });
+        });
+      }, 1000);
+    }
+
+    return {
+      content: 'Restarting...',
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'restart',
+      suppressOutbound: false,
+    };
+  }
+
+  /**
+   * 生成重启当前 CLI 的 Node 参数。
+   *
+   * 为什么不直接复用 `process.argv[0]`：
+   * 需要显式带上已解析的入口脚本，避免不同平台下 shell shim 或 bin wrapper 造成重启失败。
+   */
+  private buildRestartArgs(): string[] {
+    const args = [...process.execArgv];
+    const entryScript = process.argv[1];
+    if (entryScript) {
+      return [...args, entryScript, ...process.argv.slice(2)];
+    }
+    return [...args, ...process.argv.slice(1)];
   }
 
   /**

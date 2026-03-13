@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "b957dbc4cf947cfcf05edeb49fe14079e8c06fcb"
+  baseline_ref: "62a2e7174886c173e60643a1d063da1127de2ef0"
 
 compatibility:
   strict_mode: true
@@ -21,6 +21,7 @@ config:
     - "agents.defaults.reasoningEffort"
     - "agents.defaults.contextWindowTokens"
     - "channels.feishu.reactEmoji"
+    - "channels.feishu.groupPolicy"
     - "channels.telegram.groupPolicy"
     - "channels.wecom.botId"
     - "channels.wecom.secret"
@@ -39,6 +40,9 @@ config:
     - "gateway.heartbeat.intervalS"
     - "providers.azureOpenai"
     - "providers.ollama"
+    - "providers.volcengineCodingPlan"
+    - "providers.byteplus"
+    - "providers.byteplusCodingPlan"
     - "tools.web.proxy"
     - "tools.mcpServers.*.type"
     - "tools.exec.pathAppend"
@@ -102,6 +106,9 @@ provider_resolve:
   optional_providers:
     - "azure_openai"
     - "volcengine"
+    - "volcengine_coding_plan"
+    - "byteplus"
+    - "byteplus_coding_plan"
     - "custom"
     - "ollama"
     - "siliconflow"
@@ -110,6 +117,10 @@ provider_resolve:
   gemini_vertex_required_fields:
     - "project"
     - "location"
+  tool_choice:
+    supports_named_function: true
+  tool_call_passthrough:
+    must_preserve_provider_specific_fields: true
 
 provider_oauth:
   token_store_compat:

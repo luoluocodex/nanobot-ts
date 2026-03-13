@@ -114,7 +114,7 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
     temperature?: number;
     reasoning_effort?: string;
     tools?: OpenAICompatTool[];
-    tool_choice?: 'auto';
+    tool_choice?: NonNullable<LLMChatParams['toolChoice']>;
   } {
     const payload: {
       messages: Array<Record<string, unknown>>;
@@ -122,7 +122,7 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
       temperature?: number;
       reasoning_effort?: string;
       tools?: OpenAICompatTool[];
-      tool_choice?: 'auto';
+      tool_choice?: NonNullable<LLMChatParams['toolChoice']>;
     } = {
       messages: this.sanitizeMessages(params.messages),
       max_completion_tokens:
@@ -144,7 +144,7 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
 
     if (params.tools && params.tools.length > 0) {
       payload.tools = params.tools;
-      payload.tool_choice = 'auto';
+      payload.tool_choice = params.toolChoice ?? 'auto';
     }
 
     return payload;
@@ -228,6 +228,18 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
 
     return toolCalls.map((toolCall) => {
       const raw = toolCall.function.arguments;
+      const providerSpecificFields =
+        toolCall.provider_specific_fields &&
+        typeof toolCall.provider_specific_fields === 'object' &&
+        !Array.isArray(toolCall.provider_specific_fields)
+          ? toolCall.provider_specific_fields
+          : undefined;
+      const functionProviderSpecificFields =
+        toolCall.function.provider_specific_fields &&
+        typeof toolCall.function.provider_specific_fields === 'object' &&
+        !Array.isArray(toolCall.function.provider_specific_fields)
+          ? toolCall.function.provider_specific_fields
+          : undefined;
       if (typeof raw === 'string') {
         try {
           const parsed = JSON.parse(raw) as unknown;
@@ -237,6 +249,8 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
               name: toolCall.function.name,
               rawArguments: raw,
               arguments: parsed as Record<string, unknown>,
+              providerSpecificFields,
+              functionProviderSpecificFields,
             };
           }
           return {
@@ -244,6 +258,8 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { value: parsed },
+            providerSpecificFields,
+            functionProviderSpecificFields,
           };
         } catch {
           return {
@@ -251,6 +267,8 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { raw },
+            providerSpecificFields,
+            functionProviderSpecificFields,
           };
         }
       }
@@ -260,6 +278,8 @@ export class AzureOpenAIAdapter extends BaseProviderAdapter {
         name: toolCall.function.name,
         rawArguments: JSON.stringify(raw),
         arguments: raw,
+        providerSpecificFields,
+        functionProviderSpecificFields,
       };
     });
   }

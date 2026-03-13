@@ -205,5 +205,71 @@ describe('agent context and memory compatibility', () => {
     expect('temperature' in request).toBe(false);
     expect('maxTokens' in request).toBe(false);
     expect('reasoningEffort' in request).toBe(false);
+    expect(request.toolChoice).toEqual({
+      type: 'function',
+      function: {
+        name: 'save_memory',
+      },
+    });
+  });
+
+  test('memory store consolidation falls back to auto when forced tool choice is unsupported', async () => {
+    const workspace = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-memory-store-fallback-'));
+    tempDirs.push(workspace);
+
+    const store = new MemoryStore(workspace);
+    const chatWithRetry = vi
+      .fn()
+      .mockResolvedValueOnce({
+        content: 'tool_choice should be ["none", "auto"]',
+        finishReason: 'error',
+        toolCalls: [],
+        usage: null,
+        raw: {},
+      })
+      .mockResolvedValueOnce({
+        content: '',
+        finishReason: 'tool_calls',
+        toolCalls: [
+          {
+            id: 'call_memory',
+            name: 'save_memory',
+            rawArguments:
+              '{"history_entry":"[2026-03-13 12:00] archived turn","memory_update":"remembered after fallback"}',
+            arguments: {
+              history_entry: '[2026-03-13 12:00] archived turn',
+              memory_update: 'remembered after fallback',
+            },
+          },
+        ],
+        usage: null,
+        raw: {},
+      });
+
+    const result = await store.consolidate(
+      [
+        {
+          role: 'user',
+          content: 'hello',
+          timestamp: '2026-03-13T12:00:00.000Z',
+        },
+      ],
+      {
+        chatWithRetry,
+      } as never,
+      'test-model',
+    );
+
+    expect(result).toBe(true);
+    expect(chatWithRetry).toHaveBeenCalledTimes(2);
+    const [firstRequest] = chatWithRetry.mock.calls[0] ?? [];
+    const [secondRequest] = chatWithRetry.mock.calls[1] ?? [];
+    expect(firstRequest.toolChoice).toEqual({
+      type: 'function',
+      function: {
+        name: 'save_memory',
+      },
+    });
+    expect(secondRequest.toolChoice).toBe('auto');
   });
 });

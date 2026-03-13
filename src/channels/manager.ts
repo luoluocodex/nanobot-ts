@@ -3,21 +3,8 @@ import type { NanobotConfig } from '../config/schema.js';
 import { getMediaDir } from '../config/paths.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
-import {
-  DingTalkChannel,
-  DiscordChannel,
-  EmailChannel,
-  FeishuChannel,
-  MatrixChannel,
-  MochatChannel,
-  QQChannel,
-  SlackChannel,
-  TelegramChannel,
-  WecomChannel,
-  WhatsAppChannel,
-} from './adapters.js';
+import { createChannelAdapter, discoverChannelNames } from './registry.js';
 import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
-import { getChannelConfig } from './types.js';
 
 /**
  * 多通道管理器：统一接入 bus，并将入站消息转发到 agent。
@@ -41,17 +28,9 @@ export class ChannelManager {
     this.agentProcessor = options.agentProcessor;
     this.bus = options.bus ?? new MessageBus();
 
-    this.adapters.set('telegram', new TelegramChannel(getChannelConfig(this.config, 'telegram')));
-    this.adapters.set('discord', new DiscordChannel(getChannelConfig(this.config, 'discord')));
-    this.adapters.set('feishu', new FeishuChannel(getChannelConfig(this.config, 'feishu')));
-    this.adapters.set('whatsapp', new WhatsAppChannel(getChannelConfig(this.config, 'whatsapp')));
-    this.adapters.set('mochat', new MochatChannel(getChannelConfig(this.config, 'mochat')));
-    this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
-    this.adapters.set('slack', new SlackChannel(getChannelConfig(this.config, 'slack')));
-    this.adapters.set('qq', new QQChannel(getChannelConfig(this.config, 'qq')));
-    this.adapters.set('wecom', new WecomChannel(getChannelConfig(this.config, 'wecom')));
-    this.adapters.set('matrix', new MatrixChannel(getChannelConfig(this.config, 'matrix')));
-    this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
+    for (const name of discoverChannelNames()) {
+      this.adapters.set(name, createChannelAdapter(this.config, name));
+    }
 
     this.bus.onInbound(async (message) => {
       const payload: {
@@ -217,20 +196,7 @@ export class ChannelManager {
    * 返回通道状态摘要。
    */
   getStatus(): ChannelStatus[] {
-    const names: ChannelName[] = [
-      'telegram',
-      'discord',
-      'feishu',
-      'whatsapp',
-      'mochat',
-      'dingtalk',
-      'slack',
-      'qq',
-      'wecom',
-      'matrix',
-      'email',
-    ];
-    return names.map((name) => {
+    return discoverChannelNames().map((name) => {
       const adapter = this.adapters.get(name)!;
       return {
         name,

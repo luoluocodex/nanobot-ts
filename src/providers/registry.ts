@@ -65,6 +65,28 @@ const PROVIDER_SPECS: ProviderSpec[] = [
     modelOverrides: [{ pattern: 'doubao', overrides: { max_tokens: 8192 } }],
   },
   {
+    name: 'volcengineCodingPlan',
+    logicalName: 'volcengine_coding_plan',
+    providerKind: 'volcengine',
+    keywords: ['volcengine-plan'],
+    defaultApiBase: 'https://ark.cn-beijing.volces.com/api/coding/v3',
+  },
+  {
+    name: 'byteplus',
+    logicalName: 'byteplus',
+    providerKind: 'volcengine',
+    keywords: ['byteplus'],
+    defaultApiBase: 'https://ark.ap-southeast.bytepluses.com/api/v3',
+    detectByApiBaseKeyword: 'bytepluses',
+  },
+  {
+    name: 'byteplusCodingPlan',
+    logicalName: 'byteplus_coding_plan',
+    providerKind: 'volcengine',
+    keywords: ['byteplus-plan'],
+    defaultApiBase: 'https://ark.ap-southeast.bytepluses.com/api/coding/v3',
+  },
+  {
     name: 'dashscope',
     logicalName: 'dashscope_qwen',
     providerKind: 'openai_compat',
@@ -458,6 +480,7 @@ export class ProviderRegistry {
   }
 
   private resolveLocalGateway(model: string): ResolvedProvider | null {
+    let fallback: ResolvedProvider | null = null;
     for (const spec of PROVIDER_SPECS) {
       const entry = getProviderEntry(this.config, spec.name);
       if (!isConfiguredProvider(entry, spec)) {
@@ -467,10 +490,18 @@ export class ProviderRegistry {
         continue;
       }
 
-      return this.toResolvedProvider(spec, entry, model, 'local_gateway', 'local_gateway');
+      const apiBase = typeof entry.apiBase === 'string' ? entry.apiBase.toLowerCase() : '';
+      const resolved = this.toResolvedProvider(spec, entry, model, 'local_gateway', 'local_gateway');
+      // 优先选择 apiBase 明确命中 provider 关键字的本地网关，避免多个 localhost 端点时误判。
+      if (spec.detectByApiBaseKeyword && apiBase.includes(spec.detectByApiBaseKeyword)) {
+        return resolved;
+      }
+      if (!fallback) {
+        fallback = resolved;
+      }
     }
 
-    return null;
+    return fallback;
   }
 
   private resolveByModel(model: string): ResolvedProvider | null {
@@ -500,6 +531,9 @@ export class ProviderRegistry {
       'dashscope',
       'vllm',
       'volcengine',
+      'volcengineCodingPlan',
+      'byteplus',
+      'byteplusCodingPlan',
       'azureOpenai',
       'custom',
       'openai',

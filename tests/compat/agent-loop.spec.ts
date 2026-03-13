@@ -18,6 +18,29 @@ afterEach(async () => {
 });
 
 describe('agent loop with tools', () => {
+  test('restart command returns restart marker in test mode', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-restart-'));
+    tempDirs.push(homeDir);
+
+    const workspacePath = path.join(homeDir, '.nanobot', 'workspace');
+    const config = createDefaultConfig();
+    const sessionManager = new SessionManager(workspacePath, { homeDir });
+    const cronStore = new CronStoreRepository(undefined, { homeDir });
+
+    const loop = new AgentLoop({
+      config,
+      workspacePath,
+      sessionManager,
+      cronStore,
+    });
+
+    const result = await loop.processDirect('/restart', 'cli:restart');
+
+    expect(result.finishReason).toBe('restart');
+    expect(result.content).toBe('Restarting...');
+    expect(result.toolCalls).toHaveLength(0);
+  });
+
   test('completes messages -> tool_calls -> tools -> final response loop', async () => {
     const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-agent-home-'));
     tempDirs.push(homeDir);

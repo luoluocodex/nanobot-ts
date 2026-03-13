@@ -122,6 +122,19 @@ describe('provider registry compatibility', () => {
     expect(resolved?.modelOverrides?.max_tokens).toBe(8192);
   });
 
+  test('resolves byteplus as volcengine-compatible international endpoint', () => {
+    const config = createDefaultConfig();
+    config.providers.byteplus.apiKey = 'byteplus-key';
+
+    const resolved = new ProviderRegistry(config).resolve('byteplus-chat');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.name).toBe('byteplus');
+    expect(resolved?.logicalName).toBe('byteplus');
+    expect(resolved?.baseURL).toBe('https://ark.ap-southeast.bytepluses.com/api/v3');
+    expect(resolved?.providerKind).toBe('volcengine');
+    expect(resolved?.source).toBe('model_match');
+  });
+
   test('detects local gateway by local apiBase', () => {
     const config = createDefaultConfig();
     config.providers.openai.apiKey = 'dummy-key';
@@ -254,6 +267,28 @@ describe('openai compatible client', () => {
     expect(normalized[0]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
     expect(normalized[1]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
     expect(normalized[2]?.id).toMatch(/^[a-zA-Z0-9]{1,64}$/);
+  });
+
+  test('preserves provider-specific tool call fields during normalization', () => {
+    const normalized = OpenAICompatClient.normalizeToolCalls([
+      {
+        id: 'call_1',
+        type: 'function',
+        provider_specific_fields: {
+          provider: 'dashscope',
+        },
+        function: {
+          name: 'save_memory',
+          arguments: '{"history_entry":"ok"}',
+          provider_specific_fields: {
+            tool_choice: 'named',
+          },
+        },
+      },
+    ]);
+
+    expect(normalized[0]?.providerSpecificFields).toEqual({ provider: 'dashscope' });
+    expect(normalized[0]?.functionProviderSpecificFields).toEqual({ tool_choice: 'named' });
   });
 
   test('normalizes incompatible tool call ids into alphanumeric format', () => {

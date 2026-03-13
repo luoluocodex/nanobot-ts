@@ -17,9 +17,11 @@ interface AssistantMessageBuildOptions {
   toolCalls?: Array<{
     id: string;
     type: 'function';
+    provider_specific_fields?: Record<string, unknown> | undefined;
     function: {
       name: string;
       arguments: string | Record<string, unknown>;
+      provider_specific_fields?: Record<string, unknown> | undefined;
     };
   }> | undefined;
   reasoningContent?: string | null | undefined;

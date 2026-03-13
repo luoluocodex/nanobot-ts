@@ -106,6 +106,18 @@ export class OpenAICompatClient {
 
     return toolCalls.map((toolCall) => {
       const raw = toolCall.function.arguments;
+      const providerSpecificFields =
+        toolCall.provider_specific_fields &&
+        typeof toolCall.provider_specific_fields === 'object' &&
+        !Array.isArray(toolCall.provider_specific_fields)
+          ? toolCall.provider_specific_fields
+          : undefined;
+      const functionProviderSpecificFields =
+        toolCall.function.provider_specific_fields &&
+        typeof toolCall.function.provider_specific_fields === 'object' &&
+        !Array.isArray(toolCall.function.provider_specific_fields)
+          ? toolCall.function.provider_specific_fields
+          : undefined;
       if (typeof raw === 'string') {
         try {
           const parsed = JSON.parse(raw) as unknown;
@@ -115,6 +127,8 @@ export class OpenAICompatClient {
               name: toolCall.function.name,
               rawArguments: raw,
               arguments: parsed as Record<string, unknown>,
+              providerSpecificFields,
+              functionProviderSpecificFields,
             };
           }
           return {
@@ -122,6 +136,8 @@ export class OpenAICompatClient {
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { value: parsed },
+            providerSpecificFields,
+            functionProviderSpecificFields,
           };
         } catch {
           return {
@@ -129,6 +145,8 @@ export class OpenAICompatClient {
             name: toolCall.function.name,
             rawArguments: raw,
             arguments: { raw },
+            providerSpecificFields,
+            functionProviderSpecificFields,
           };
         }
       }
@@ -138,6 +156,8 @@ export class OpenAICompatClient {
         name: toolCall.function.name,
         rawArguments: JSON.stringify(raw),
         arguments: raw,
+        providerSpecificFields,
+        functionProviderSpecificFields,
       };
     });
   }

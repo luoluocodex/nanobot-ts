@@ -12,6 +12,9 @@ export type ProviderKey =
   | 'githubCopilot'
   | 'openrouter'
   | 'volcengine'
+  | 'volcengineCodingPlan'
+  | 'byteplus'
+  | 'byteplusCodingPlan'
   | 'deepseek'
   | 'groq'
   | 'zhipu'
@@ -150,9 +153,11 @@ export interface OpenAICompatTool {
 export interface OpenAICompatToolCall {
   id: string;
   type: 'function';
+  provider_specific_fields?: Record<string, unknown> | undefined;
   function: {
     name: string;
     arguments: string | Record<string, unknown>;
+    provider_specific_fields?: Record<string, unknown> | undefined;
   };
 }
 
@@ -164,6 +169,8 @@ export interface NormalizedToolCall {
   name: string;
   rawArguments: string;
   arguments: Record<string, unknown>;
+  providerSpecificFields?: Record<string, unknown> | undefined;
+  functionProviderSpecificFields?: Record<string, unknown> | undefined;
 }
 
 /**
@@ -217,6 +224,7 @@ export interface LLMChatParams {
   maxTokens?: number;
   temperature?: number;
   reasoningEffort?: string | null;
+  toolChoice?: OpenAICompatChatRequest['tool_choice'];
 }
 
 /**

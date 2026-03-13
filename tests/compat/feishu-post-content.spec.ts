@@ -12,6 +12,7 @@ function makeConfig(overrides: Partial<FeishuChannelConfig> = {}): FeishuChannel
     encryptKey: '',
     verificationToken: '',
     reactEmoji: 'THUMBSUP',
+    groupPolicy: 'mention',
     ...overrides,
   };
 }
@@ -76,7 +77,7 @@ describe('feishu post content compat', () => {
   });
 
   test('inbound post message is normalized to extracted post text', async () => {
-    const channel = new FeishuChannel(makeConfig());
+    const channel = new FeishuChannel(makeConfig({ groupPolicy: 'open' }));
     const inbound: Array<{ content: string }> = [];
     (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
       publishInbound: async (message: { content: string }) => {
@@ -115,5 +116,77 @@ describe('feishu post content compat', () => {
       chatId: 'oc_group_1',
       senderId: 'ou_user_1',
     });
+  });
+
+  test('group policy mention ignores unmentioned group messages', async () => {
+    const channel = new FeishuChannel(makeConfig({ groupPolicy: 'mention' }));
+    const inbound: Array<{ content: string }> = [];
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: { content: string }) => {
+        inbound.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+
+    const handleInboundEvent = (channel as unknown as {
+      handleInboundEvent: (event: unknown) => Promise<void>;
+    }).handleInboundEvent.bind(channel);
+
+    await handleInboundEvent({
+      sender: {
+        sender_id: { open_id: 'ou_user_1' },
+      },
+      message: {
+        message_id: 'om_2',
+        chat_id: 'oc_group_2',
+        chat_type: 'group',
+        message_type: 'text',
+        content: JSON.stringify({
+          text: 'plain group message',
+        }),
+      },
+    });
+
+    expect(inbound).toHaveLength(0);
+  });
+
+  test('group policy mention accepts group messages that mention the bot', async () => {
+    const channel = new FeishuChannel(makeConfig({ groupPolicy: 'mention' }));
+    const inbound: Array<{ content: string }> = [];
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: { content: string }) => {
+        inbound.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+
+    const handleInboundEvent = (channel as unknown as {
+      handleInboundEvent: (event: unknown) => Promise<void>;
+    }).handleInboundEvent.bind(channel);
+
+    await handleInboundEvent({
+      sender: {
+        sender_id: { open_id: 'ou_user_1' },
+      },
+      message: {
+        message_id: 'om_3',
+        chat_id: 'oc_group_3',
+        chat_type: 'group',
+        message_type: 'text',
+        content: JSON.stringify({
+          text: '@bot hi',
+        }),
+        mentions: [
+          {
+            id: {
+              open_id: 'ou_bot_1',
+            },
+          },
+        ],
+      },
+    });
+
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]?.content).toBe('@bot hi');
   });
 });

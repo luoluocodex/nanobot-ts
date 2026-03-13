@@ -9,11 +9,13 @@
 - `ProviderFactory`：根据解析结果构建具体适配器。
 - `LiteLLMProvider`：统一门面，执行“原生优先 + OpenAI-compatible 兜底”策略，并对瞬态错误执行指数退避重试。
 - generation 默认值现在归属到 `LiteLLMProvider.generation`，上层 loop/memory 不再逐层透传 `temperature/maxTokens/reasoningEffort`。
+- `toolChoice` 已打通到 native/openai-compatible adapter，可显式指定命名函数（如 `save_memory`）。
 - 原生适配器：`AzureOpenAIAdapter`、`OpenRouterAdapter`、`AnthropicAdapter`、`GeminiVertexAdapter`、`VolcengineAdapter`、`OpenAICodexAdapter`。
 - OpenAI-compatible 直连 provider（示例）：`openai`、`deepseek`、`moonshot`。
-- 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`ollama`、`openaiCodex`、`githubCopilot`。
+- 新增 Provider 映射：`custom`、`azureOpenai`、`siliconflow`、`minimax`、`ollama`、`openaiCodex`、`githubCopilot`、`volcengineCodingPlan`、`byteplus`、`byteplusCodingPlan`。
 - 兜底适配器：`OpenAICompatAdapter`。
 - `OpenAICompatClient`：保留 OpenAI-compatible HTTP 客户端实现，并透传 `reasoning_content`/`thinking_blocks`。
+- `tool_calls` 归一化时保留 provider-specific 字段，避免兼容网关丢失语义。
 - `tool_call_id` 默认统一收敛为短字母数字格式；`openaiCodex` 为保持 Responses API 回放语义，会保留 `call_id|item_id` 复合 ID。
 - 支持 `reasoningEffort` 透传（OpenAI-compatible 走 `reasoning_effort`，Azure 原生直连支持）。
 - 向 agent 记忆归档路径暴露 prompt token 估算接口。
@@ -32,4 +34,4 @@
 - `OpenAICompatAdapter`
 
 ## Keywords
-provider registry, forced provider, ollama, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, fallback, retry, transient error, reasoning content, tool_calls, reasoning effort, generation defaults
+provider registry, forced provider, ollama, byteplus, native sdk, azure openai, openrouter, anthropic, gemini vertex, volcengine, coding plan, fallback, retry, transient error, reasoning content, tool_calls, tool choice, generation defaults

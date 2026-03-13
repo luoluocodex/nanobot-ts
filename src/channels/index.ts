@@ -1,6 +1,13 @@
 export { ChannelManager } from './manager.js';
 export { BaseChannelAdapter } from './base.js';
 export {
+  createChannelAdapter,
+  discoverChannelNames,
+  getChannelDisplayName,
+  loadChannelClass,
+  type ChannelAdapterConstructor,
+} from './registry.js';
+export {
   TelegramChannel,
   DiscordChannel,
   FeishuChannel,

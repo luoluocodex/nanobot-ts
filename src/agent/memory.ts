@@ -58,6 +58,13 @@ const SAVE_MEMORY_TOOL: OpenAICompatTool[] = [
   },
 ];
 
+const TOOL_CHOICE_UNSUPPORTED_MARKERS = [
+  'tool_choice',
+  'toolchoice',
+  'does not support',
+  'should be ["none", "auto"]',
+] as const;
+
 /**
  * 将任意 save_memory 参数归一化为对象。
  */
@@ -78,6 +85,14 @@ function normalizeSaveMemoryArgs(raw: unknown): SaveMemoryArgs | null {
   }
 
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as SaveMemoryArgs) : null;
+}
+
+/**
+ * 判断 provider 错误是否由“强制 tool_choice 不被支持”导致。
+ */
+function isToolChoiceUnsupportedError(content: string | null | undefined): boolean {
+  const normalized = (content ?? '').toLowerCase();
+  return TOOL_CHOICE_UNSUPPORTED_MARKERS.some((marker) => normalized.includes(marker));
 }
 
 /**
@@ -282,7 +297,13 @@ export class MemoryStore {
     ].join('\n');
 
     try {
-      const response = await provider.chatWithRetry({
+      const forcedToolChoice = {
+        type: 'function' as const,
+        function: {
+          name: 'save_memory',
+        },
+      };
+      let response = await provider.chatWithRetry({
         model,
         messages: [
           {
@@ -296,13 +317,41 @@ export class MemoryStore {
           },
         ],
         tools: SAVE_MEMORY_TOOL,
+        toolChoice: forcedToolChoice,
       });
+
+      // 某些 provider 还不支持“强制调用指定工具”，需要退回 auto 才能继续完成归档。
+      if (response.finishReason === 'error' && isToolChoiceUnsupportedError(response.content)) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_tool_choice_fallback',
+          detail: 'toolChoice=function:save_memory fallback=auto',
+        });
+        response = await provider.chatWithRetry({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a memory consolidation agent. Call the save_memory tool with your consolidation of the conversation.',
+            },
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+          tools: SAVE_MEMORY_TOOL,
+          toolChoice: 'auto',
+        });
+      }
 
       const saveMemoryCall = response.toolCalls.find((item) => item.name === 'save_memory');
       if (!saveMemoryCall) {
+        const preview = (response.content ?? '').replace(/\s+/g, ' ').slice(0, 200);
         logWarn({
           module: 'agent.memory',
           action: 'consolidation_missing_tool_call',
+          detail: `finishReason=${response.finishReason ?? 'unknown'} contentLength=${response.content.length} preview=${preview}`,
         });
         return false;
       }

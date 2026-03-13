@@ -82,13 +82,34 @@ describe('qq channel compat', () => {
     expect(client.api.groupCalls).toHaveLength(1);
     expect(client.api.groupCalls[0]).toEqual({
       group_openid: 'group123',
-      msg_type: 2,
-      markdown: {
-        content: 'hello',
-      },
+      msg_type: 0,
+      content: 'hello',
       msg_id: 'msg1',
       msg_seq: 2,
     });
     expect(client.api.c2cCalls).toHaveLength(0);
+  });
+
+  test('send direct message uses c2c api with plain text payload', async () => {
+    const channel = new QQChannel(makeConfig());
+    const client = new FakeQQClient();
+    (channel as unknown as { client: FakeQQClient }).client = client;
+
+    await channel.send({
+      channel: 'qq',
+      chatId: 'user123',
+      content: 'hello direct',
+      metadata: { message_id: 'msg2' },
+    });
+
+    expect(client.api.c2cCalls).toHaveLength(1);
+    expect(client.api.c2cCalls[0]).toEqual({
+      openid: 'user123',
+      msg_type: 0,
+      content: 'hello direct',
+      msg_id: 'msg2',
+      msg_seq: 2,
+    });
+    expect(client.api.groupCalls).toHaveLength(0);
   });
 });

@@ -11,6 +11,12 @@ interface TenantTokenCache {
 
 type FeishuPostElement = Record<string, unknown>;
 type FeishuCardElement = Record<string, unknown>;
+type FeishuMention = {
+  id?: {
+    open_id?: string;
+    user_id?: string;
+  };
+};
 
 /**
  * 提取 Feishu 富文本 post 消息中的文本和图片 key。
@@ -160,6 +166,38 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
    */
   static _splitElementsByTableLimit(elements: FeishuCardElement[]): FeishuCardElement[][] {
     return _splitElementsByTableLimit(elements);
+  }
+
+  /**
+   * 判断消息是否提及机器人。
+   */
+  private isBotMentioned(rawContent: string, mentions: FeishuMention[]): boolean {
+    if (rawContent.includes('@_all')) {
+      return true;
+    }
+
+    for (const mention of mentions) {
+      const mentionId = mention.id;
+      if (!mentionId) {
+        continue;
+      }
+      // 飞书机器人被 @ 时通常没有 user_id，但会带 bot 自身 open_id。
+      if (!mentionId.user_id && typeof mentionId.open_id === 'string' && mentionId.open_id.startsWith('ou_')) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * 判断群消息是否应当继续交给机器人处理。
+   */
+  private isGroupMessageForBot(rawContent: string, mentions: FeishuMention[]): boolean {
+    if (this.config.groupPolicy === 'open') {
+      return true;
+    }
+    return this.isBotMentioned(rawContent, mentions);
   }
 
   /**
@@ -319,12 +357,14 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
     }
     const payload = event as {
       sender?: { sender_id?: { open_id?: string; user_id?: string }; sender_type?: string };
+      mentions?: FeishuMention[];
       message?: {
         message_id?: string;
         chat_id?: string;
         chat_type?: string;
         message_type?: string;
         content?: string;
+        mentions?: FeishuMention[];
       };
     };
     const sender = payload.sender;
@@ -343,8 +383,13 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
 
     const chatType = message.chat_type || '';
     const chatId = chatType === 'group' ? message.chat_id : senderId;
+    const mentions =
+      Array.isArray(message.mentions) ? message.mentions : (Array.isArray(payload.mentions) ? payload.mentions : []);
 
     if (!this.isAllowedSender(senderId)) {
+      return;
+    }
+    if (chatType === 'group' && !this.isGroupMessageForBot(message.content ?? '', mentions)) {
       return;
     }
 

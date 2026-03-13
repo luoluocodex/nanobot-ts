@@ -44,6 +44,7 @@ export interface FeishuChannelConfig extends ChannelConfigBase {
   encryptKey: string;
   verificationToken: string;
   reactEmoji: string;
+  groupPolicy: 'open' | 'mention';
 }
 
 export interface WhatsAppChannelConfig extends ChannelConfigBase {
@@ -260,6 +261,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       encryptKey: typeof target.encryptKey === 'string' ? target.encryptKey : '',
       verificationToken: typeof target.verificationToken === 'string' ? target.verificationToken : '',
       reactEmoji: typeof target.reactEmoji === 'string' ? target.reactEmoji : 'THUMBSUP',
+      groupPolicy: target.groupPolicy === 'open' ? 'open' : 'mention',
     } as ChannelConfigMap[TName];
   }
   if (name === 'whatsapp') {

@@ -100,20 +100,18 @@ export class QQChannel extends BaseChannelAdapter<QQChannelConfig> {
     if (chatType === 'group') {
       await this.client.api.post_group_message?.({
         group_openid: message.chatId,
-        msg_type: 2,
-        markdown: {
-          content: message.content,
-        },
+        // 与上游最新行为保持一致：回退纯文本，兼容仍不支持 markdown 的老客户端。
+        msg_type: 0,
+        content: message.content,
         msg_id: msgId,
         msg_seq: this.msgSeq,
       });
     } else {
       await this.client.api.post_c2c_message?.({
         openid: message.chatId,
-        msg_type: 2,
-        markdown: {
-          content: message.content,
-        },
+        // 与上游最新行为保持一致：回退纯文本，兼容仍不支持 markdown 的老客户端。
+        msg_type: 0,
+        content: message.content,
         msg_id: msgId,
         msg_seq: this.msgSeq,
       });

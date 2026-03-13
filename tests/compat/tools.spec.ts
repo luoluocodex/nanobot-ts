@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -61,6 +61,59 @@ describe('tools compatibility', () => {
     expect(saved).toBe('hello');
   });
 
+  test('filesystem tool supports paged read, edit and recursive list', async () => {
+    const context = await createContext();
+    const tool = new FilesystemTool();
+    await mkdir(path.join(context.workspacePath, 'notes', 'nested'), { recursive: true });
+    await writeFile(
+      path.join(context.workspacePath, 'notes', 'nested', 'story.txt'),
+      'line1\nline2\nline3\nline4\nline5\n',
+      'utf8',
+    );
+
+    const readResult = await tool.execute(
+      {
+        action: 'read_file',
+        path: 'notes/nested/story.txt',
+        offset: 1,
+        limit: 2,
+      },
+      context,
+    );
+    expect(readResult.ok).toBe(true);
+    expect(readResult.data?.content).toContain('2: line2');
+    expect(readResult.data?.content).toContain('3: line3');
+
+    const editResult = await tool.execute(
+      {
+        action: 'edit_file',
+        path: 'notes/nested/story.txt',
+        oldText: 'line3',
+        newText: 'LINE3',
+      },
+      context,
+    );
+    expect(editResult.ok).toBe(true);
+
+    const recursiveList = await tool.execute(
+      {
+        action: 'list_dir',
+        path: 'notes',
+        recursive: true,
+      },
+      context,
+    );
+    expect(recursiveList.ok).toBe(true);
+    expect(recursiveList.data?.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'nested/story.txt',
+          type: 'file',
+        }),
+      ]),
+    );
+  });
+
   test('shell tool enforces allowlist', async () => {
     const context = await createContext();
     const tool = new ShellTool({ timeoutSec: 3 });
@@ -84,6 +137,26 @@ describe('tools compatibility', () => {
     );
     expect(ok.ok).toBe(true);
     expect(ok.data?.stdout).toContain(context.workspacePath);
+    expect(ok.data?.exitCode).toBe(0);
+  });
+
+  test('shell tool supports relative workingDir override', async () => {
+    const context = await createContext();
+    await mkdir(path.join(context.workspacePath, 'scripts'), { recursive: true });
+    const tool = new ShellTool({ timeoutSec: 3 });
+
+    const ok = await tool.execute(
+      {
+        action: 'exec',
+        command: 'pwd',
+        workingDir: 'scripts',
+      },
+      context,
+    );
+
+    expect(ok.ok).toBe(true);
+    expect(ok.data?.workingDir).toBe(path.join(context.workspacePath, 'scripts'));
+    expect(ok.data?.stdout).toContain(path.join(context.workspacePath, 'scripts'));
   });
 
   test('cron tool can add and list jobs', async () => {

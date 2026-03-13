@@ -5,7 +5,7 @@
 
 ## 核心功能
 - 定义与上游兼容的配置 schema（camelCase）。
-- 覆盖新增配置：`channels.telegram.groupPolicy`、`channels.sendProgress/sendToolHints`、`channels.mochat/slack/qq/matrix/wecom`、`providers.custom/azureOpenai/openaiCodex/githubCopilot/ollama`、`agents.defaults.provider/reasoningEffort/contextWindowTokens`、`gateway.heartbeat`、`tools.web.proxy`、`tools.exec.pathAppend`、`tools.mcpServers`。
+- 覆盖新增配置：`channels.telegram.groupPolicy`、`channels.feishu.groupPolicy`、`channels.sendProgress/sendToolHints`、`channels.mochat/slack/qq/matrix/wecom`、`providers.custom/azureOpenai/openaiCodex/githubCopilot/ollama/volcengineCodingPlan/byteplus/byteplusCodingPlan`、`agents.defaults.provider/reasoningEffort/contextWindowTokens`、`gateway.heartbeat`、`tools.web.proxy`、`tools.exec.pathAppend`、`tools.mcpServers`。
 - 保留旧配置中的 `agents.defaults.memoryWindow` 兼容解析，但新模板不再输出该字段。
 - 加载 `~/.nanobot/config.json` 并处理历史字段迁移。
 - 维护“当前实例 config 路径”上下文，支持实例级 runtime 目录解析（`data/media/cron/logs`）。
@@ -25,4 +25,4 @@
 - `applyEnvOverrides()`
 
 ## Keywords
-config schema, zod, migration, env override, config loader, context window tokens, forced provider, ollama, wecom, telegram group policy, instance runtime paths, azure openai, reasoning effort
+config schema, zod, migration, env override, config loader, context window tokens, forced provider, ollama, byteplus, volcengine coding plan, wecom, telegram group policy, feishu group policy, instance runtime paths, azure openai, reasoning effort

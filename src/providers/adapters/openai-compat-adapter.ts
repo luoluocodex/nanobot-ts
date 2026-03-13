@@ -53,7 +53,7 @@ export class OpenAICompatAdapter extends BaseProviderAdapter {
     const request: {
       model: string;
       messages: LLMChatParams['messages'];
-      tool_choice: 'auto' | 'none';
+      tool_choice: NonNullable<LLMChatParams['toolChoice']>;
       max_tokens: number;
       temperature: number;
       extraBody?: Record<string, unknown>;
@@ -61,7 +61,7 @@ export class OpenAICompatAdapter extends BaseProviderAdapter {
     } = {
       model: params.model ?? this.defaultModel,
       messages: params.messages,
-      tool_choice: params.tools && params.tools.length > 0 ? 'auto' : 'none',
+      tool_choice: params.tools && params.tools.length > 0 ? (params.toolChoice ?? 'auto') : 'none',
       max_tokens:
         typeof this.modelOverrides.max_tokens === 'number'
           ? this.modelOverrides.max_tokens

@@ -117,6 +117,7 @@ const NanobotConfigSchema = z
           encryptKey: z.string().default(''),
           verificationToken: z.string().default(''),
           reactEmoji: z.string().default('THUMBSUP'),
+          groupPolicy: z.enum(['open', 'mention']).default('mention'),
         }).default({}),
         mochat: ChannelBasicSchema.extend({
           baseUrl: z.string().default('https://mochat.io'),
@@ -198,6 +199,9 @@ const NanobotConfigSchema = z
         openai: ProviderConfigSchema.default({}),
         openrouter: ProviderConfigSchema.default({}),
         volcengine: ProviderConfigSchema.default({}),
+        volcengineCodingPlan: ProviderConfigSchema.default({}),
+        byteplus: ProviderConfigSchema.default({}),
+        byteplusCodingPlan: ProviderConfigSchema.default({}),
         deepseek: ProviderConfigSchema.default({}),
         groq: ProviderConfigSchema.default({}),
         zhipu: ProviderConfigSchema.default({}),
