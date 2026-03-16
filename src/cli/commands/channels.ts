@@ -2,17 +2,17 @@ import { Command } from 'commander';
 
 import { AgentLoop } from '../../agent/index.js';
 import { ChannelManager, discoverChannelNames } from '../../channels/index.js';
-import type { ChannelMediaItem, ChannelName } from '../../channels/types.js';
+import type { ChannelMediaItem } from '../../channels/types.js';
 import { loadConfig } from '../../config/loader.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 
 /**
  * 解析并校验通道名称参数。
  */
-function parseChannelName(name: string): ChannelName | null {
+function parseChannelName(name: string): string | null {
   const candidates = new Set(discoverChannelNames());
-  if (candidates.has(name as ChannelName)) {
-    return name as ChannelName;
+  if (candidates.has(name)) {
+    return name;
   }
   return null;
 }

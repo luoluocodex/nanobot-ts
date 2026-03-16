@@ -45,12 +45,14 @@ scopes:
           - "src/cli/commands/agent.ts"
           - "src/cli/commands/gateway.ts"
           - "src/cli/commands/channels.ts"
+          - "src/cli/commands/plugins.ts"
           - "src/cli/commands/provider.ts"
           - "src/cli/commands/cron.ts"
           - "src/cli/commands/status.ts"
+          - "src/onboard/service.ts"
         state: done
         diff_type: split
-        note: "Single Python command module split into TS command files, including OAuth provider login"
+        note: "Single Python command module split into TS command files, including onboard plugin-default injection and plugins list discovery output"
       - upstream: "nanobot/cli/__init__.py"
         ts:
           - "src/cli/index.ts"
@@ -68,6 +70,7 @@ scopes:
           - "src/config/schema.ts"
         state: done
         diff_type: rename
+        note: "Schema keeps builtin channel defaults plus passthrough plugin channel sections to mirror Pydantic extra=allow behavior"
       - upstream: "nanobot/config/loader.py"
         ts:
           - "src/config/loader.ts"
@@ -289,19 +292,23 @@ scopes:
           - "src/channels/manager.ts"
         state: done
         diff_type: rename
+        note: "Manager instantiates enabled channels from the shared registry, covering built-ins and explicitly registered plugins"
       - upstream: "nanobot/channels/registry.py"
         ts:
           - "src/channels/registry.ts"
           - "src/channels/manager.ts"
           - "src/cli/commands/channels.ts"
+          - "src/cli/commands/plugins.ts"
+          - "src/onboard/service.ts"
         state: done
         diff_type: runtime_wrapper
-        note: "TypeScript uses explicit registry helpers instead of pkgutil scanning, while manager and CLI now discover channels through a dedicated registry module"
+        note: "TypeScript uses explicit registry helpers plus runtime registration instead of pkgutil/entry_points scanning, while manager, onboard, and CLI discover channels through a shared registry module"
       - upstream: "nanobot/channels/base.py"
         ts:
           - "src/channels/base.ts"
         state: done
         diff_type: rename
+        note: "Base adapter preserves allowFrom gating and exposes defaultConfig() for onboard/plugin config population"
       - upstream: "nanobot/channels/telegram.py"
         ts:
           - "src/channels/telegram.ts"

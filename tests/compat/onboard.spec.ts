@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, test } from 'vitest';
 
+import { BaseChannelAdapter, registerChannelAdapter } from '../../src/channels/index.js';
 import { runOnboard } from '../../src/onboard/service.js';
 
 const tempDirs: string[] = [];
@@ -51,5 +52,60 @@ describe('onboard compatibility', () => {
 
     expect(second.skippedBecauseConfigExists).toBe(true);
     expect(second.createdConfig).toBe(false);
+  });
+
+  test('includes registered plugin default config in generated config', async () => {
+    class OnboardPluginChannel extends BaseChannelAdapter<{
+      enabled: boolean;
+      allowFrom: string[];
+      endpoint: string;
+    }> {
+      static defaultConfig(): Record<string, unknown> {
+        return {
+          enabled: false,
+          allowFrom: [],
+          endpoint: 'https://plugin.local',
+        };
+      }
+
+      constructor(config: unknown) {
+        const record = config && typeof config === 'object' && !Array.isArray(config) ? (config as Record<string, unknown>) : {};
+        super('plugin_onboard', {
+          enabled: typeof record.enabled === 'boolean' ? record.enabled : false,
+          allowFrom: Array.isArray(record.allowFrom) ? record.allowFrom.filter((item): item is string => typeof item === 'string') : [],
+          endpoint: typeof record.endpoint === 'string' ? record.endpoint : 'https://plugin.local',
+        });
+      }
+    }
+
+    const unregister = registerChannelAdapter({
+      name: 'plugin_onboard',
+      displayName: 'Plugin Onboard',
+      ctor: OnboardPluginChannel,
+    });
+
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-home-'));
+    tempDirs.push(homeDir);
+
+    try {
+      const result = await runOnboard({ homeDir });
+      const configText = await readFile(result.configPath, 'utf8');
+      const config = JSON.parse(configText) as {
+        channels: {
+          plugin_onboard?: {
+            endpoint?: string;
+            enabled?: boolean;
+          };
+        };
+      };
+
+      expect(config.channels.plugin_onboard).toEqual({
+        enabled: false,
+        allowFrom: [],
+        endpoint: 'https://plugin.local',
+      });
+    } finally {
+      unregister();
+    }
   });
 });

@@ -4,7 +4,7 @@ import { getMediaDir } from '../config/paths.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import { createChannelAdapter, discoverChannelNames } from './registry.js';
-import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
+import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelStatus } from './types.js';
 
 /**
  * 多通道管理器：统一接入 bus，并将入站消息转发到 agent。
@@ -13,8 +13,8 @@ export class ChannelManager {
   private readonly config: NanobotConfig;
   private readonly agentProcessor: ChannelAgentProcessor;
   private readonly bus: MessageBus;
-  private readonly adapters = new Map<ChannelName, BaseChannelAdapter>();
-  private readonly runtimeTasks = new Map<ChannelName, Promise<void>>();
+  private readonly adapters = new Map<string, BaseChannelAdapter>();
+  private readonly runtimeTasks = new Map<string, Promise<void>>();
 
   /**
    * 初始化通道管理器。
@@ -49,7 +49,7 @@ export class ChannelManager {
       if (media && media.length > 0) {
         payload.media = media;
       }
-      await this.handleInbound(message.channel as ChannelName, payload);
+      await this.handleInbound(message.channel, payload);
     });
 
     this.bus.onOutbound(async (message) => {
@@ -127,7 +127,7 @@ export class ChannelManager {
   /**
    * 处理指定通道入站消息。
    */
-  async handleInbound(channel: ChannelName, payload: ChannelInboundPayload): Promise<{ accepted: boolean; reason?: string }> {
+  async handleInbound(channel: string, payload: ChannelInboundPayload): Promise<{ accepted: boolean; reason?: string }> {
     const adapter = this.adapters.get(channel);
     if (!adapter) {
       return { accepted: false, reason: 'channel_not_found' };
@@ -176,7 +176,7 @@ export class ChannelManager {
    * 发送出站消息到对应通道。
    */
   async dispatchOutbound(message: OutboundMessage): Promise<void> {
-    const channel = message.channel as ChannelName;
+    const channel = message.channel;
     const adapter = this.adapters.get(channel);
     if (!adapter || !adapter.isEnabled()) {
       return;
@@ -187,7 +187,7 @@ export class ChannelManager {
   /**
    * 获取指定通道发送记录。
    */
-  getSentMessages(channel: ChannelName): OutboundMessage[] {
+  getSentMessages(channel: string): OutboundMessage[] {
     const adapter = this.adapters.get(channel);
     return adapter ? adapter.getSentMessages() : [];
   }
@@ -211,7 +211,7 @@ export class ChannelManager {
   /**
    * 对 Telegram/Discord 入站媒体做内容归一化，生成可检索文本片段。
    */
-  private normalizeInboundPayload(channel: ChannelName, payload: ChannelInboundPayload): ChannelInboundPayload {
+  private normalizeInboundPayload(channel: string, payload: ChannelInboundPayload): ChannelInboundPayload {
     if ((channel !== 'telegram' && channel !== 'discord') || !payload.media || payload.media.length === 0) {
       return payload;
     }

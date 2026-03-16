@@ -24,6 +24,22 @@ UPSTREAM_REF="$(node -e "const fs=require('fs');const b=JSON.parse(fs.readFileSy
 UPSTREAM_URL="https://github.com/${UPSTREAM_REPO}.git"
 FAIL_ON_BLOCKING="${DRIFT_FAIL_ON_BLOCKING:-1}"
 
+DEFAULT_BRANCH="$(git ls-remote --symref "$UPSTREAM_URL" HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')"
+if [ -z "$DEFAULT_BRANCH" ]; then
+  DEFAULT_BRANCH="main"
+fi
+
+TARGET_SHA="$(git ls-remote "$UPSTREAM_URL" "refs/heads/${DEFAULT_BRANCH}" | awk '{print $1; exit}')"
+if [ -z "$TARGET_SHA" ]; then
+  echo "[upstream-drift] failed to resolve default branch HEAD for ${DEFAULT_BRANCH}"
+  exit 1
+fi
+
+if [ "$UPSTREAM_REF" = "$TARGET_SHA" ]; then
+  echo "[upstream-drift] no upstream drift detected (baseline == default HEAD)"
+  exit 0
+fi
+
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 UPSTREAM_DIR="$WORK_DIR/upstream"
@@ -32,16 +48,11 @@ git init -b main "$UPSTREAM_DIR" >/dev/null
 git -C "$UPSTREAM_DIR" remote add origin "$UPSTREAM_URL"
 
 echo "[upstream-drift] fetch baseline ref ${UPSTREAM_REF}"
-git -C "$UPSTREAM_DIR" fetch --depth 1 origin "$UPSTREAM_REF" >/dev/null
+git -C "$UPSTREAM_DIR" fetch --depth 1 --no-tags origin "$UPSTREAM_REF" >/dev/null
 BASE_SHA="$(git -C "$UPSTREAM_DIR" rev-parse FETCH_HEAD)"
 
-DEFAULT_BRANCH="$(git ls-remote --symref "$UPSTREAM_URL" HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')"
-if [ -z "$DEFAULT_BRANCH" ]; then
-  DEFAULT_BRANCH="main"
-fi
-
 echo "[upstream-drift] fetch default branch ${DEFAULT_BRANCH}"
-git -C "$UPSTREAM_DIR" fetch --depth 1 origin "$DEFAULT_BRANCH" >/dev/null
+git -C "$UPSTREAM_DIR" fetch --depth 1 --no-tags origin "$DEFAULT_BRANCH" >/dev/null
 TARGET_SHA="$(git -C "$UPSTREAM_DIR" rev-parse FETCH_HEAD)"
 
 if [ "$BASE_SHA" = "$TARGET_SHA" ]; then

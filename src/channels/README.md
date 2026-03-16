@@ -5,7 +5,7 @@
 
 ## 核心功能
 - 定义通道基类与多通道实现（`telegram/discord/feishu/whatsapp/mochat/dingtalk/slack/qq/wecom/matrix/email`）。
-- 通过 `registry.ts` 提供统一通道发现入口，供 `ChannelManager` 与 CLI 动态枚举通道。
+- 通过 `registry.ts` 提供统一通道发现入口，支持 `discoverAll()/discoverChannelNames()` 枚举和 `registerChannelAdapter()` 显式注册插件通道。
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
 - allowFrom 安全语义：deny-by-default（空列表拒绝），`["*"]` 才表示全量放行。
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
@@ -27,7 +27,7 @@
 ## 关键类与函数
 - `ChannelManager`
 - `BaseChannelAdapter`
-- `discoverChannelNames()` / `createChannelAdapter()`
+- `discoverAll()` / `discoverChannelNames()` / `registerChannelAdapter()` / `createChannelAdapter()`
 - `TelegramChannel` / `DiscordChannel` / `FeishuChannel` / `WhatsAppChannel` / `MochatChannel`
 - `DingTalkChannel` / `SlackChannel` / `QQChannel` / `EmailChannel`
 - `WecomChannel`
@@ -35,4 +35,4 @@
 - `getChannelConfig()`
 
 ## Keywords
-telegram, discord, feishu, whatsapp, mochat, dingtalk, slack, qq, wecom, matrix, email, channel registry, long polling, websocket, imap, smtp, media pipeline, transcription, group policy, reply context, tool hint card, markdown outbound, voice recognition, allowFrom, channel manager, inbound outbound
+telegram, discord, feishu, whatsapp, mochat, dingtalk, slack, qq, wecom, matrix, email, channel registry, plugin discovery, long polling, websocket, imap, smtp, media pipeline, transcription, group policy, reply context, tool hint card, markdown outbound, voice recognition, allowFrom, channel manager, inbound outbound

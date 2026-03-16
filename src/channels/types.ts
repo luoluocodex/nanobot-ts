@@ -4,7 +4,7 @@ import type { InboundMessage } from '../bus/index.js';
 /**
  * 当前支持的通道名称。
  */
-export type ChannelName =
+export type BuiltinChannelName =
   | 'telegram'
   | 'discord'
   | 'feishu'
@@ -18,11 +18,24 @@ export type ChannelName =
   | 'email';
 
 /**
+ * 通道名称。
+ *
+ * 说明：
+ * 1. 内置通道保留字面量联合，便于类型提示。
+ * 2. 额外字符串用于承接注册表扩展出来的插件通道。
+ */
+export type ChannelName = BuiltinChannelName | (string & {});
+
+/**
  * 各通道配置类型映射（直接对齐配置 schema）。
  */
 interface ChannelConfigBase {
   enabled: boolean;
   allowFrom: string[];
+}
+
+export interface PluginChannelConfig extends ChannelConfigBase {
+  [key: string]: unknown;
 }
 
 export interface TelegramChannelConfig extends ChannelConfigBase {
@@ -196,7 +209,7 @@ export interface ChannelInboundPayload {
 /**
  * 通道配置提取结果。
  */
-export type ChannelConfig = ChannelConfigMap[ChannelName];
+export type ChannelConfig = ChannelConfigMap[BuiltinChannelName] | PluginChannelConfig;
 
 /**
  * 通道运行时上下文：用于发布入站消息与共享运行参数。
@@ -224,7 +237,7 @@ export interface ChannelAgentProcessor {
  * 通道状态摘要。
  */
 export interface ChannelStatus {
-  name: ChannelName;
+  name: string;
   enabled: boolean;
   running: boolean;
   allowFromCount: number;
@@ -232,9 +245,9 @@ export interface ChannelStatus {
 }
 
 /**
- * 从配置对象中提取单个通道配置。
+ * 从配置对象中提取内置通道配置。
  */
-export function getChannelConfig<TName extends ChannelName>(config: NanobotConfig, name: TName): ChannelConfigMap[TName] {
+export function getChannelConfig<TName extends BuiltinChannelName>(config: NanobotConfig, name: TName): ChannelConfigMap[TName] {
   const target = config.channels[name];
   if (name === 'telegram') {
     return {
@@ -436,4 +449,29 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
     maxBodyChars: typeof target.maxBodyChars === 'number' ? target.maxBodyChars : 12000,
     subjectPrefix: typeof target.subjectPrefix === 'string' ? target.subjectPrefix : 'Re: ',
   } as ChannelConfigMap[TName];
+}
+
+/**
+ * 从配置对象中提取插件通道原始配置。
+ *
+ * 说明：
+ * 1. 插件通道不走内置 schema 精细映射，直接保留原始字段。
+ * 2. 这里仍补齐 `enabled/allowFrom`，让基类权限语义保持一致。
+ */
+export function getRawChannelConfig(config: NanobotConfig, name: string): PluginChannelConfig {
+  const channels = config.channels as Record<string, unknown>;
+  const target = channels[name];
+  if (!target || typeof target !== 'object' || Array.isArray(target)) {
+    return {
+      enabled: false,
+      allowFrom: [],
+    };
+  }
+
+  const record = target as Record<string, unknown>;
+  return {
+    ...record,
+    enabled: typeof record.enabled === 'boolean' ? record.enabled : false,
+    allowFrom: Array.isArray(record.allowFrom) ? record.allowFrom.filter((item): item is string => typeof item === 'string') : [],
+  };
 }

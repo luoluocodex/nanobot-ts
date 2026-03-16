@@ -16,6 +16,7 @@ config:
   must_preserve_fields: true
   must_preserve_defaults: true
   must_preserve_tolerance_behavior: true
+  channels_extra_plugin_sections_allowed: true
   required_new_fields:
     - "agents.defaults.provider"
     - "agents.defaults.reasoningEffort"
@@ -208,6 +209,11 @@ channels:
     must_be_enforced: true
     empty_list_means_deny_all: true
     wildcard_value: "*"
+  registry:
+    must_support_builtin_and_plugin_channel_discovery: true
+    builtin_names_must_take_priority_on_collision: true
+  onboard:
+    must_fill_missing_channel_sections_from_discovered_default_config: true
   media_pipeline:
     telegram:
       must_support_attachment_and_voice_marker: true

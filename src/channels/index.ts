@@ -2,9 +2,13 @@ export { ChannelManager } from './manager.js';
 export { BaseChannelAdapter } from './base.js';
 export {
   createChannelAdapter,
+  discoverAll,
+  discoverBuiltinChannelNames,
   discoverChannelNames,
   getChannelDisplayName,
+  getChannelRegistryEntries,
   loadChannelClass,
+  registerChannelAdapter,
   type ChannelAdapterConstructor,
 } from './registry.js';
 export {
@@ -21,6 +25,7 @@ export {
   EmailChannel,
 } from './adapters.js';
 export type {
+  BuiltinChannelName,
   ChannelName,
   ChannelInboundPayload,
   ChannelMediaItem,

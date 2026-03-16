@@ -1,5 +1,6 @@
 import path from 'node:path';
 
+import { getChannelRegistryEntries } from '../channels/registry.js';
 import { loadConfig, saveConfig } from '../config/loader.js';
 import { type NanobotConfig } from '../config/schema.js';
 import { ensureDir, pathExists, writeUtf8File } from '../utils/fs.js';
@@ -50,6 +51,14 @@ export async function runOnboard(options: OnboardOptions = {}): Promise<OnboardR
 
   const loaded = await loadConfig(configPath, options);
   const config: NanobotConfig = loaded.exists ? loaded.config : loaded.config;
+  const channelConfig = config.channels as Record<string, unknown>;
+
+  // 对齐上游 default_config 语义：为所有已注册通道补齐默认配置段。
+  for (const entry of getChannelRegistryEntries()) {
+    if (!(entry.name in channelConfig)) {
+      channelConfig[entry.name] = entry.defaultConfig;
+    }
+  }
 
   if (options.workspacePath) {
     config.agents.defaults.workspace = expandHomePath(options.workspacePath, options);
