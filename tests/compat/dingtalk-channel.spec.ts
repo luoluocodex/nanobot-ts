@@ -121,4 +121,114 @@ describe('dingtalk channel compat', () => {
       content: 'voice transcript',
     });
   });
+
+  test('file message appends downloaded file path to content', async () => {
+    const channel = new DingTalkChannel(makeConfig({ allowFrom: ['user1'] }));
+    const inbound: InboundMessage[] = [];
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: InboundMessage) => {
+        inbound.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+    (channel as unknown as {
+      downloadDingtalkFile: (downloadCode: string, filename: string, senderId: string) => Promise<string | null>;
+    }).downloadDingtalkFile = vi.fn(async (_downloadCode, filename, senderId) => `/tmp/dingtalk/${senderId}/${filename}`);
+
+    const handleStreamMessage = (channel as unknown as {
+      handleStreamMessage: (message: unknown) => Promise<void>;
+    }).handleStreamMessage.bind(channel);
+    await handleStreamMessage({
+      data: {
+        senderStaffId: 'user1',
+        senderNick: 'Alice',
+        messageType: 'file',
+        content: {
+          downloadCode: 'code-1',
+          fileName: 'report.xlsx',
+        },
+        conversationType: '1',
+      },
+      headers: {
+        messageId: 'msg-3',
+      },
+    });
+
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]?.content).toContain('[File]');
+    expect(inbound[0]?.content).toContain('/tmp/dingtalk/user1/report.xlsx');
+  });
+
+  test('picture message downloads image and appends saved path', async () => {
+    const channel = new DingTalkChannel(makeConfig({ allowFrom: ['user1'] }));
+    const inbound: InboundMessage[] = [];
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: InboundMessage) => {
+        inbound.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+    (channel as unknown as {
+      downloadDingtalkFile: (downloadCode: string, filename: string, senderId: string) => Promise<string | null>;
+    }).downloadDingtalkFile = vi.fn(async () => '/tmp/dingtalk/user1/image.jpg');
+
+    const handleStreamMessage = (channel as unknown as {
+      handleStreamMessage: (message: unknown) => Promise<void>;
+    }).handleStreamMessage.bind(channel);
+    await handleStreamMessage({
+      data: {
+        senderStaffId: 'user1',
+        senderNick: 'Alice',
+        messageType: 'picture',
+        imageContent: {
+          downloadCode: 'code-image',
+        },
+      },
+      headers: {
+        messageId: 'msg-4',
+      },
+    });
+
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]?.content).toContain('[Image]');
+    expect(inbound[0]?.content).toContain('/tmp/dingtalk/user1/image.jpg');
+  });
+
+  test('richText message keeps text and downloaded attachment paths', async () => {
+    const channel = new DingTalkChannel(makeConfig({ allowFrom: ['user1'] }));
+    const inbound: InboundMessage[] = [];
+    (channel as unknown as { runtimeContext: unknown }).runtimeContext = {
+      publishInbound: async (message: InboundMessage) => {
+        inbound.push(message);
+      },
+      mediaRootDir: '/tmp',
+    };
+    (channel as unknown as {
+      downloadDingtalkFile: (downloadCode: string, filename: string, senderId: string) => Promise<string | null>;
+    }).downloadDingtalkFile = vi.fn(async (_downloadCode, filename, senderId) => `/tmp/dingtalk/${senderId}/${filename}`);
+
+    const handleStreamMessage = (channel as unknown as {
+      handleStreamMessage: (message: unknown) => Promise<void>;
+    }).handleStreamMessage.bind(channel);
+    await handleStreamMessage({
+      data: {
+        senderStaffId: 'user1',
+        senderNick: 'Alice',
+        messageType: 'richText',
+        richTextContent: {
+          richTextList: [
+            { type: 'text', text: 'weekly summary' },
+            { downloadCode: 'code-2', fileName: 'summary.pdf' },
+          ],
+        },
+      },
+      headers: {
+        messageId: 'msg-5',
+      },
+    });
+
+    expect(inbound).toHaveLength(1);
+    expect(inbound[0]?.content).toContain('weekly summary');
+    expect(inbound[0]?.content).toContain('/tmp/dingtalk/user1/summary.pdf');
+  });
 });

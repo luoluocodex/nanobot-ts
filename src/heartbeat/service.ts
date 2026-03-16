@@ -2,6 +2,8 @@ import path from 'node:path';
 
 import type { OpenAICompatMessage, OpenAICompatTool, OpenAICompatChatResult } from '../providers/types.js';
 import { pathExists, readUtf8File } from '../utils/fs.js';
+import { evaluateResponse } from '../utils/evaluator.js';
+import { currentTimeStr } from '../utils/helpers.js';
 import { logError, logInfo } from '../utils/logger.js';
 
 /**
@@ -235,7 +237,7 @@ export class HeartbeatService {
         },
         {
           role: 'user',
-          content: `Review the following HEARTBEAT.md and decide whether there are active tasks.\n\n${content}`,
+          content: `Current Time: ${currentTimeStr()}\n\nReview the following HEARTBEAT.md and decide whether there are active tasks.\n\n${content}`,
         },
       ],
       tools: HEARTBEAT_TOOL,
@@ -292,7 +294,15 @@ export class HeartbeatService {
           action: 'heartbeat_task_completed',
         });
         if (response && this.onNotify) {
-          await this.onNotify(response);
+          const shouldNotify = await evaluateResponse(response, tasks, this.provider, this.model);
+          if (shouldNotify) {
+            await this.onNotify(response);
+          } else {
+            logInfo({
+              module: 'heartbeat.service',
+              action: 'heartbeat_notification_suppressed',
+            });
+          }
         }
         return response;
       }

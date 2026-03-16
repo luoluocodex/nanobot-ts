@@ -6,10 +6,11 @@
 ## 核心功能
 - 统一定义工具协议（definition/execute/result/error）。
 - 提供 `ToolRegistry` 执行分发。
-- 提供默认工具集：`filesystem`、`web`、`cron`、`shell`、`message`、`spawn`。
-- `filesystem` 已补齐分页读取、精确编辑、递归列目录等上游新能力。
+- 提供默认工具集：`filesystem`、`web_search`、`web_fetch`、`cron`、`shell`、`message`、`spawn`。
+- `filesystem` 已补齐分页读取、精确编辑、递归列目录等上游新能力，并允许 `read_file` 只读访问内置技能目录。
+- `web` 能力已按上游拆成 `web_search` 与 `web_fetch`；搜索支持 `brave/tavily/duckduckgo/searxng/jina`，抓取优先走 Jina Reader 再回退直连抓取。
 - `shell` 已补齐相对工作目录、单次超时覆盖与头尾截断输出。
-- MCP：已支持把已连接 session 包装成 `mcp_<server>_<tool>` 真实工具；仅有配置但未接上 session 时仍注册 `mcp_*_unavailable` 占位工具。
+- MCP：已支持把已连接 session 包装成 `mcp_<server>_<tool>` 真实工具，并支持 `enabledTools` 白名单过滤；仅有配置但未接上 session 时仍注册 `mcp_*_unavailable` 占位工具。
 - `ToolExecutionContext` 现支持 `AbortSignal`，供 `/stop` 和长耗时工具协作式取消。
 
 ## 关键模块
@@ -18,4 +19,4 @@
 - `factory.ts`：默认工具注册工厂。
 
 ## Keywords
-tool registry, filesystem tool, paged read, file edit, recursive list, shell tool, working directory, timeout override, message tool, spawn tool, mcp wrapper, abort signal, cancellation, safety
+tool registry, filesystem tool, paged read, file edit, recursive list, web search, web fetch, jina reader, shell tool, working directory, timeout override, message tool, spawn tool, mcp wrapper, enabled tools, abort signal, cancellation, safety

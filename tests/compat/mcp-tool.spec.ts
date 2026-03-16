@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { CronStoreRepository } from '../../src/cron/store.js';
-import { McpToolWrapper } from '../../src/tools/index.js';
+import { McpToolWrapper, registerMcpTools } from '../../src/tools/index.js';
 
 const tempDirs: string[] = [];
 
@@ -151,6 +151,39 @@ describe('mcp tool wrapper compatibility', () => {
 
     expect(result.ok).toBe(true);
     expect(result.data?.output).toBe('(MCP tool call failed: RuntimeError)');
+  });
+
+  test('registerMcpTools respects enabledTools allowlist', () => {
+    const tools = registerMcpTools({
+      servers: {
+        demo: {
+          enabledTools: ['raw_tool', 'mcp_demo_wrapped_only'],
+        },
+      },
+      sessions: {
+        demo: {
+          session: {
+            call_tool: async () => ({ content: [] }),
+          },
+          tools: [
+            {
+              name: 'raw_tool',
+              inputSchema: { type: 'object', properties: {} },
+            },
+            {
+              name: 'wrapped_only',
+              inputSchema: { type: 'object', properties: {} },
+            },
+            {
+              name: 'skipped',
+              inputSchema: { type: 'object', properties: {} },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(tools.map((tool) => tool.name)).toEqual(['mcp_demo_raw_tool', 'mcp_demo_wrapped_only']);
   });
 });
 

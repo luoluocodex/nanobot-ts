@@ -96,24 +96,29 @@ export class QQChannel extends BaseChannelAdapter<QQChannelConfig> {
     const msgId = typeof message.metadata.message_id === 'string' ? message.metadata.message_id : undefined;
     this.msgSeq += 1;
     const chatType = this.chatTypeCache.get(message.chatId) ?? 'c2c';
+    const useMarkdown = this.config.msgFormat === 'markdown';
+    const payload: Record<string, unknown> = {
+      msg_type: useMarkdown ? 2 : 0,
+      msg_id: msgId,
+      msg_seq: this.msgSeq,
+    };
+    if (useMarkdown) {
+      payload.markdown = {
+        content: message.content,
+      };
+    } else {
+      payload.content = message.content;
+    }
 
     if (chatType === 'group') {
       await this.client.api.post_group_message?.({
         group_openid: message.chatId,
-        // 与上游最新行为保持一致：回退纯文本，兼容仍不支持 markdown 的老客户端。
-        msg_type: 0,
-        content: message.content,
-        msg_id: msgId,
-        msg_seq: this.msgSeq,
+        ...payload,
       });
     } else {
       await this.client.api.post_c2c_message?.({
         openid: message.chatId,
-        // 与上游最新行为保持一致：回退纯文本，兼容仍不支持 markdown 的老客户端。
-        msg_type: 0,
-        content: message.content,
-        msg_id: msgId,
-        msg_seq: this.msgSeq,
+        ...payload,
       });
     }
 

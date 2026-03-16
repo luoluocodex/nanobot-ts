@@ -62,6 +62,14 @@ export class LiteLLMProvider {
     'server error',
     'temporarily unavailable',
   ] as const;
+  private static readonly IMAGE_UNSUPPORTED_MARKERS = [
+    'image_url is only supported',
+    'does not support image',
+    'images are not supported',
+    'image input is not supported',
+    'image_url is not supported',
+    'unsupported image input',
+  ] as const;
 
   private readonly resolvedProvider: ResolvedProvider;
   private readonly providerFactory: ProviderFactory;
@@ -148,7 +156,25 @@ export class LiteLLMProvider {
     const request = this.applyGenerationDefaults(params);
     for (const [index, delayMs] of LiteLLMProvider.CHAT_RETRY_DELAYS_MS.entries()) {
       const response = await this.safeRunChat(request);
-      if (response.finishReason !== 'error' || !LiteLLMProvider.isTransientError(response.content)) {
+      if (response.finishReason !== 'error') {
+        return response;
+      }
+
+      if (!LiteLLMProvider.isTransientError(response.content)) {
+        if (LiteLLMProvider.isImageUnsupportedError(response.content)) {
+          const strippedMessages = LiteLLMProvider.stripImageContent(request.messages);
+          if (strippedMessages) {
+            logWarn({
+              module: 'providers.litellm_provider',
+              action: 'retry_without_images',
+              detail: `provider=${this.resolvedProvider.name}`,
+            });
+            return await this.safeRunChat({
+              ...request,
+              messages: strippedMessages,
+            });
+          }
+        }
         return response;
       }
 
@@ -183,6 +209,44 @@ export class LiteLLMProvider {
   private static isTransientError(content: string | null | undefined): boolean {
     const normalized = (content ?? '').toLowerCase();
     return LiteLLMProvider.TRANSIENT_ERROR_MARKERS.some((marker) => normalized.includes(marker));
+  }
+
+  /**
+   * 判断错误文本是否表示“当前模型不支持图片输入”。
+   */
+  private static isImageUnsupportedError(content: string | null | undefined): boolean {
+    const normalized = (content ?? '').toLowerCase();
+    return LiteLLMProvider.IMAGE_UNSUPPORTED_MARKERS.some((marker) => normalized.includes(marker));
+  }
+
+  /**
+   * 把消息中的图片块替换为文本占位，供不支持多模态输入的模型降级重试。
+   */
+  private static stripImageContent(messages: LLMChatParams['messages']): LLMChatParams['messages'] | null {
+    let foundImage = false;
+    const nextMessages = messages.map((message) => {
+      if (!Array.isArray(message.content)) {
+        return message;
+      }
+
+      const nextContent = message.content.map((part) => {
+        if (part && typeof part === 'object' && (part as { type?: unknown }).type === 'image_url') {
+          foundImage = true;
+          return {
+            type: 'text',
+            text: '[image omitted]',
+          };
+        }
+        return part;
+      });
+
+      return {
+        ...message,
+        content: nextContent,
+      };
+    });
+
+    return foundImage ? nextMessages : null;
   }
 
   /**

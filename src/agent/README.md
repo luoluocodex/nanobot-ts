@@ -12,6 +12,7 @@
 - 通过 `MemoryStore` 维护 `MEMORY.md`、`HISTORY.md` 与每日记忆文件。
 - 通过 `MemoryConsolidator` 按 `contextWindowTokens` 估算 prompt 大小，并在 user turn 边界执行归档；归档时显式要求模型调用 `save_memory`，若 provider 不支持强制 `toolChoice` 则自动回退到 `auto`。
 - 通过 `SkillsLoader` 枚举与加载技能文档（支持 always 技能与摘要模式）。
+- 默认工具注册会把内置技能目录以只读方式放给 `read_file`，并把 `tools.web.search`/`tools.web.proxy` 配置透传给 Web 工具。
 - 提供 `spawn` 后台子任务路径，并通过 `SubagentManager` 管理生命周期与异步回传。
 - 子任务完成后按 system-announce 语义触发主代理总结，再回传用户会话。
 - `processDirect()` 现带全局串行锁和 session 级 active task 跟踪，`/stop` 可取消当前 session 的前台任务与后台 subagent，`/restart` 会显式复用当前 Node 入口脚本触发进程级重启。
@@ -26,4 +27,4 @@
 - 类型：`AgentLoopOptions`、`AgentLoopResult`、`AgentToolCallTrace`
 
 ## Keywords
-agent loop, context builder, memory store, memory consolidator, save_memory, token window, provider retry, tool calling, orchestration, session persistence, subagent spawn, system announce, task cancel, stop command, restart command
+agent loop, context builder, memory store, memory consolidator, save_memory, token window, provider retry, builtin skills dir, web search config, tool calling, orchestration, session persistence, subagent spawn, system announce, task cancel, stop command, restart command

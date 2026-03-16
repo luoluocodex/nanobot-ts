@@ -66,6 +66,7 @@ const McpServerConfigSchema = z
     url: z.string().default(''),
     headers: z.record(z.string()).default({}),
     toolTimeout: z.number().int().default(30),
+    enabledTools: z.array(z.string()).default(['*']),
   })
   .passthrough();
 
@@ -110,6 +111,7 @@ const NanobotConfigSchema = z
           token: z.string().default(''),
           gatewayUrl: z.string().default('wss://gateway.discord.gg/?v=10&encoding=json'),
           intents: z.number().int().default(37377),
+          groupPolicy: z.enum(['mention', 'open']).default('mention'),
         }).default({}),
         feishu: ChannelBasicSchema.extend({
           appId: z.string().default(''),
@@ -118,6 +120,7 @@ const NanobotConfigSchema = z
           verificationToken: z.string().default(''),
           reactEmoji: z.string().default('THUMBSUP'),
           groupPolicy: z.enum(['open', 'mention']).default('mention'),
+          replyToMessage: z.boolean().default(false),
         }).default({}),
         mochat: ChannelBasicSchema.extend({
           baseUrl: z.string().default('https://mochat.io'),
@@ -160,6 +163,7 @@ const NanobotConfigSchema = z
         qq: ChannelBasicSchema.extend({
           appId: z.string().default(''),
           secret: z.string().default(''),
+          msgFormat: z.enum(['plain', 'markdown']).default('plain'),
         }).default({}),
         wecom: ChannelBasicSchema.extend({
           botId: z.string().default(''),
@@ -239,7 +243,9 @@ const NanobotConfigSchema = z
             proxy: z.string().nullable().default(null),
             search: z
               .object({
+                provider: z.string().default('brave'),
                 apiKey: z.string().default(''),
+                baseUrl: z.string().default(''),
                 maxResults: z.number().int().default(5),
               })
               .passthrough()

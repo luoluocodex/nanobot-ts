@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "04b45e0e5c21c643c969370d7ed77f66cadefa1f"
+  baseline_ref: "d6df665a2c72aa3ac2226e77a380eaf3d18f4f6a"
 
 compatibility:
   strict_mode: true
@@ -22,7 +22,9 @@ config:
     - "agents.defaults.contextWindowTokens"
     - "channels.feishu.reactEmoji"
     - "channels.feishu.groupPolicy"
+    - "channels.feishu.replyToMessage"
     - "channels.telegram.groupPolicy"
+    - "channels.discord.groupPolicy"
     - "channels.wecom.botId"
     - "channels.wecom.secret"
     - "channels.wecom.welcomeMessage"
@@ -44,8 +46,14 @@ config:
     - "providers.byteplus"
     - "providers.byteplusCodingPlan"
     - "tools.web.proxy"
+    - "tools.web.search.provider"
+    - "tools.web.search.apiKey"
+    - "tools.web.search.baseUrl"
+    - "tools.web.search.maxResults"
     - "tools.mcpServers.*.type"
+    - "tools.mcpServers.*.enabledTools"
     - "tools.exec.pathAppend"
+    - "channels.qq.msgFormat"
 
 workspace:
   must_preserve_structure: true
@@ -219,24 +227,29 @@ channels:
     feishu:
       outbound_direct_required: true
       inbound_ws_long_connection_required: true
+      reply_to_message_supported: true
     whatsapp:
       outbound_bridge_required: true
       inbound_bridge_required: true
     dingtalk:
       outbound_direct_required: true
       inbound_stream_mode_required: true
+      inbound_file_download_required: true
     wecom:
       outbound_direct_required: true
       inbound_ws_long_connection_required: true
     email:
       outbound_smtp_required: true
       inbound_imap_polling_required: true
+    qq:
+      outbound_markdown_supported: true
 
 tooling:
   must_preserve_tool_name_and_args_contract: true
   required_tools:
     - "filesystem"
-    - "web"
+    - "web_search"
+    - "web_fetch"
     - "cron"
     - "shell"
     - "message"
@@ -244,18 +257,25 @@ tooling:
   safety_constraints:
     filesystem:
       must_restrict_to_workspace: true
+      read_file_may_allow_builtin_skills_dir: true
     shell:
       must_apply_command_allowlist: true
       must_apply_timeout: true
       must_limit_output_size: true
     mcp:
       supports_placeholder_registration: true
+      supports_enabled_tools_allowlist: true
+    web:
+      must_support_search_provider_selection: true
+      must_support_jina_reader_fallback: true
 
 heartbeat_runtime:
   required: true
   heartbeat_file: "HEARTBEAT.md"
   must_skip_when_empty: true
   prompt_token: "HEARTBEAT_OK"
+  must_include_current_time_in_decision_prompt: true
+  must_evaluate_notification_after_execute: true
 
 error_contract:
   required_fields:

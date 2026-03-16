@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: 04b45e0e5c21c643c969370d7ed77f66cadefa1f
-updated_at: 2026-03-13
+baseline_ref: d6df665a2c72aa3ac2226e77a380eaf3d18f4f6a
+updated_at: 2026-03-16
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -117,7 +117,7 @@ scopes:
           - "src/providers/adapters/openai-compat-adapter.ts"
         state: done
         diff_type: split
-        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback, provider-owned generation defaults, and optional LangSmith traceable wrapping"
+        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback, provider-owned generation defaults, gateway extra kwargs, image-input retry fallback, and optional LangSmith traceable wrapping"
       - upstream: "nanobot/providers/transcription.py"
         ts:
           - "src/providers/transcription.ts"
@@ -187,7 +187,7 @@ scopes:
           - "src/agent/loop.ts"
         state: done
         diff_type: rename
-        note: "Restart command keeps explicit Node entry-script relaunch semantics; task loop/tool replay behavior stays aligned"
+        note: "Restart command keeps explicit Node entry-script relaunch semantics; task loop/tool replay behavior stays aligned, including builtin-skills readonly access and configurable web search wiring"
       - upstream: "nanobot/agent/subagent.py"
         ts:
           - "src/agent/subagent.ts"
@@ -198,7 +198,7 @@ scopes:
           - "src/agent/context.ts"
         state: done
         diff_type: rename
-        note: "ContextBuilder introduced and wired into AgentLoop message assembly, with runtime metadata injected into the current user message for prompt-cache stability"
+        note: "ContextBuilder introduced and wired into AgentLoop message assembly, with upstream current_time_str formatting and runtime metadata injected into the current user message for prompt-cache stability"
       - upstream: "nanobot/agent/memory.py"
         ts:
           - "src/agent/memory.ts"
@@ -239,11 +239,13 @@ scopes:
           - "src/tools/impl/filesystem.ts"
         state: done
         diff_type: rename
+        note: "Filesystem tool keeps workspace write boundary while allowing read_file passthrough for builtin skills directory"
       - upstream: "nanobot/agent/tools/web.py"
         ts:
           - "src/tools/impl/web.ts"
         state: done
         diff_type: rename
+        note: "Web tools aligned as web_search + web_fetch with configurable search provider routing and Jina Reader fallback"
       - upstream: "nanobot/agent/tools/cron.py"
         ts:
           - "src/tools/impl/cron.ts"
@@ -270,7 +272,7 @@ scopes:
           - "src/tools/factory.ts"
         state: done
         diff_type: runtime_wrapper
-        note: "Temporary MCP placeholder tools keep contract observable; full MCP transport remains pending"
+        note: "Temporary MCP placeholder tools keep contract observable; connected sessions now support enabledTools filtering while full MCP transport remains pending"
       - upstream: "nanobot/agent/tools/__init__.py"
         ts:
           - "src/tools/index.ts"
@@ -308,13 +310,19 @@ scopes:
       - upstream: "nanobot/channels/discord.py"
         ts:
           - "src/channels/discord.ts"
+          - "src/channels/types.ts"
+          - "src/config/schema.ts"
         state: done
-        diff_type: rename
+        diff_type: split
+        note: "Discord runtime and groupPolicy config semantics are mapped across channel implementation and TS config schema"
       - upstream: "nanobot/channels/feishu.py"
         ts:
           - "src/channels/feishu.ts"
+          - "src/channels/types.ts"
+          - "src/config/schema.ts"
         state: done
-        diff_type: rename
+        diff_type: split
+        note: "Feishu runtime plus config mapping now covers replyToMessage, reply-context injection, tool-hint card formatting, and group-policy gating"
       - upstream: "nanobot/channels/whatsapp.py"
         ts:
           - "src/channels/whatsapp.ts"
@@ -333,9 +341,11 @@ scopes:
       - upstream: "nanobot/channels/qq.py"
         ts:
           - "src/channels/qq.ts"
+          - "src/channels/types.ts"
+          - "src/config/schema.ts"
         state: done
         diff_type: runtime_wrapper
-        note: "QQ runtime wrapper keeps group/c2c routing, msg_seq dedupe, and latest plain-text reply semantics for legacy clients"
+        note: "QQ runtime wrapper keeps group/c2c routing, msg_seq dedupe, and latest plain-text/markdown reply semantics for legacy clients"
       - upstream: "nanobot/channels/wecom.py"
         ts:
           - "src/channels/wecom.ts"
@@ -356,8 +366,11 @@ scopes:
       - upstream: "nanobot/channels/dingtalk.py"
         ts:
           - "src/channels/dingtalk.ts"
+          - "src/channels/types.ts"
+          - "src/config/schema.ts"
         state: done
-        diff_type: rename
+        diff_type: split
+        note: "DingTalk runtime and config semantics now cover file/picture/richText downloads with saved-path injection"
       - upstream: "nanobot/channels/email.py"
         ts:
           - "src/channels/email.ts"
@@ -432,7 +445,7 @@ scopes:
           - "src/heartbeat/service.ts"
         state: done
         diff_type: rename
-        note: "Heartbeat service keeps skip-empty behavior and now aligns upstream phase-1 tool-call decision plus phase-2 execute/notify flow"
+        note: "Heartbeat service keeps skip-empty behavior and now aligns upstream phase-1 decision prompt time injection plus phase-2 execute/evaluate/notify flow"
       - upstream: "nanobot/heartbeat/__init__.py"
         ts:
           - "src/heartbeat/index.ts"
@@ -444,11 +457,17 @@ scopes:
     ts_root: "src/utils/"
     status: done
     file_map:
+      - upstream: "nanobot/utils/evaluator.py"
+        ts:
+          - "src/utils/evaluator.ts"
+        state: done
+        diff_type: rename
       - upstream: "nanobot/utils/helpers.py"
         ts:
           - "src/utils/helpers.ts"
         state: done
         diff_type: rename
+        note: "Helper set now includes upstream current_time_str formatting used by agent context and heartbeat"
       - upstream: "nanobot/utils/__init__.py"
         ts:
           - "src/utils/index.ts"

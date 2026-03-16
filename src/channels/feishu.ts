@@ -135,6 +135,7 @@ export function _splitElementsByTableLimit(elements: FeishuCardElement[]): Feish
  * Feishu 通道实现：OpenAPI 出站 + 长连接入站。
  */
 export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
+  private static readonly REPLY_CONTEXT_MAX_LEN = 200;
   private tokenCache: TenantTokenCache | null = null;
   private wsClient: any = null;
 
@@ -312,17 +313,43 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
     }
 
     const receiveIdType = message.chatId.startsWith('oc_') ? 'chat_id' : 'open_id';
-    const result = await postJson({
-      url: `https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=${receiveIdType}`,
-      headers: {
-        authorization: `Bearer ${tenantToken}`,
-      },
-      body: {
-        receive_id: message.chatId,
-        msg_type: 'text',
-        content: JSON.stringify({ text: message.content }),
-      },
-    });
+    const replyMessageId =
+      typeof message.metadata.messageId === 'string'
+        ? message.metadata.messageId
+        : typeof message.metadata.message_id === 'string'
+          ? message.metadata.message_id
+          : '';
+    let result;
+    if (message.metadata._tool_hint === true && message.content.trim()) {
+      result = await this.sendToolHintCard(tenantToken, receiveIdType, message.chatId, message.content.trim());
+    } else if (
+      this.config.replyToMessage &&
+      message.metadata._progress !== true &&
+      replyMessageId.trim()
+    ) {
+      result = await postJson({
+        url: `https://open.feishu.cn/open-apis/im/v1/messages/${encodeURIComponent(replyMessageId)}/reply`,
+        headers: {
+          authorization: `Bearer ${tenantToken}`,
+        },
+        body: {
+          msg_type: 'text',
+          content: JSON.stringify({ text: message.content }),
+        },
+      });
+    } else {
+      result = await postJson({
+        url: `https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=${receiveIdType}`,
+        headers: {
+          authorization: `Bearer ${tenantToken}`,
+        },
+        body: {
+          receive_id: message.chatId,
+          msg_type: 'text',
+          content: JSON.stringify({ text: message.content }),
+        },
+      });
+    }
 
     const code =
       typeof result.body === 'object' && result.body !== null
@@ -364,6 +391,8 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
         chat_type?: string;
         message_type?: string;
         content?: string;
+        parent_id?: string;
+        root_id?: string;
         mentions?: FeishuMention[];
       };
     };
@@ -407,6 +436,22 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
       }
     }
 
+    const parentId = typeof message.parent_id === 'string' ? message.parent_id : '';
+    const rootId = typeof message.root_id === 'string' ? message.root_id : '';
+    if (parentId) {
+      const appId = this.config.appId.trim();
+      const appSecret = this.config.appSecret.trim();
+      if (appId && appSecret) {
+        const tenantToken = await this.resolveTenantToken(appId, appSecret);
+        if (tenantToken) {
+          const replyContext = await this.fetchReplyContext(tenantToken, parentId);
+          if (replyContext) {
+            content = content ? `${replyContext}\n${content}` : replyContext;
+          }
+        }
+      }
+    }
+
     if (!content) {
       const messageType = message.message_type || 'unknown';
       content = `[${messageType}]`;
@@ -426,6 +471,8 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
         messageId: message.message_id ?? '',
         chatType,
         msgType: message.message_type ?? 'unknown',
+        parentId,
+        rootId,
       },
     };
 
@@ -469,5 +516,147 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
       expiresAtMs: now + (Number.isFinite(expiresSec) ? expiresSec * 1000 : 3600 * 1000),
     };
     return this.tokenCache.value;
+  }
+
+  /**
+   * 把 tool hint 拆成逐行代码块，避免逗号出现在参数内部时被误切分。
+   */
+  static _formatToolHintLines(toolHint: string): string {
+    const parts: string[] = [];
+    let buffer = '';
+    let depth = 0;
+    let inString = false;
+    let quoteChar = '';
+    let escaped = false;
+
+    for (let index = 0; index < toolHint.length; index += 1) {
+      const char = toolHint[index]!;
+      buffer += char;
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (char === '\\') {
+          escaped = true;
+        } else if (char === quoteChar) {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (char === '"' || char === "'") {
+        inString = true;
+        quoteChar = char;
+        continue;
+      }
+      if (char === '(') {
+        depth += 1;
+        continue;
+      }
+      if (char === ')' && depth > 0) {
+        depth -= 1;
+        continue;
+      }
+      if (char === ',' && depth === 0 && toolHint[index + 1] === ' ') {
+        parts.push(buffer.slice(0, -1).trimEnd());
+        buffer = '';
+      }
+    }
+
+    if (buffer.trim()) {
+      parts.push(buffer.trim());
+    }
+    return parts.join('\n');
+  }
+
+  /**
+   * 发送 Feishu tool hint 卡片。
+   */
+  private async sendToolHintCard(
+    tenantToken: string,
+    receiveIdType: 'chat_id' | 'open_id',
+    receiveId: string,
+    toolHint: string,
+  ) {
+    const formatted = FeishuChannel._formatToolHintLines(toolHint);
+    return await postJson({
+      url: `https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=${receiveIdType}`,
+      headers: {
+        authorization: `Bearer ${tenantToken}`,
+      },
+      body: {
+        receive_id: receiveId,
+        msg_type: 'interactive',
+        content: JSON.stringify({
+          config: { wide_screen_mode: true },
+          elements: [
+            {
+              tag: 'markdown',
+              content: `**Tool Calls**\n\n\`\`\`text\n${formatted}\n\`\`\``,
+            },
+          ],
+        }),
+      },
+    });
+  }
+
+  /**
+   * 获取被回复消息的文本片段，便于把引用上下文注入到当前入站文本中。
+   */
+  private async fetchReplyContext(tenantToken: string, messageId: string): Promise<string | null> {
+    try {
+      const response = await fetch(`https://open.feishu.cn/open-apis/im/v1/messages/${encodeURIComponent(messageId)}`, {
+        method: 'GET',
+        headers: {
+          authorization: `Bearer ${tenantToken}`,
+        },
+      });
+      if (!response.ok) {
+        return null;
+      }
+
+      const payload = (await response.json()) as {
+        code?: unknown;
+        data?: {
+          items?: Array<{
+            body?: { content?: string };
+            msg_type?: string;
+          }>;
+          message?: {
+            body?: { content?: string };
+            msg_type?: string;
+          };
+        };
+      };
+      if (Number(payload.code ?? 0) !== 0) {
+        return null;
+      }
+
+      const messagePayload = Array.isArray(payload.data?.items)
+        ? payload.data?.items[0]
+        : payload.data?.message;
+      const rawContent = messagePayload?.body?.content;
+      if (typeof rawContent !== 'string') {
+        return null;
+      }
+
+      let text = '';
+      const parsed = JSON.parse(rawContent) as Record<string, unknown>;
+      if (messagePayload?.msg_type === 'post') {
+        text = _extractPostContent(parsed).text;
+      } else {
+        text = typeof parsed.text === 'string' ? parsed.text.trim() : '';
+      }
+      if (!text) {
+        return null;
+      }
+      const clipped =
+        text.length > FeishuChannel.REPLY_CONTEXT_MAX_LEN
+          ? `${text.slice(0, FeishuChannel.REPLY_CONTEXT_MAX_LEN)}...`
+          : text;
+      return `[Reply to: ${clipped}]`;
+    } catch {
+      return null;
+    }
   }
 }

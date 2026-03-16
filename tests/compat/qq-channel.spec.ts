@@ -27,6 +27,7 @@ function makeConfig(overrides: Partial<QQChannelConfig> = {}): QQChannelConfig {
     allowFrom: ['*'],
     appId: 'app',
     secret: 'secret',
+    msgFormat: 'plain',
     ...overrides,
   };
 }
@@ -111,5 +112,29 @@ describe('qq channel compat', () => {
       msg_seq: 2,
     });
     expect(client.api.groupCalls).toHaveLength(0);
+  });
+
+  test('send uses markdown payload when msgFormat=markdown', async () => {
+    const channel = new QQChannel(makeConfig({ msgFormat: 'markdown' }));
+    const client = new FakeQQClient();
+    (channel as unknown as { client: FakeQQClient }).client = client;
+
+    await channel.send({
+      channel: 'qq',
+      chatId: 'user123',
+      content: 'hello markdown',
+      metadata: { message_id: 'msg3' },
+    });
+
+    expect(client.api.c2cCalls).toHaveLength(1);
+    expect(client.api.c2cCalls[0]).toEqual({
+      openid: 'user123',
+      msg_type: 2,
+      markdown: {
+        content: 'hello markdown',
+      },
+      msg_id: 'msg3',
+      msg_seq: 2,
+    });
   });
 });

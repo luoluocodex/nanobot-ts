@@ -114,6 +114,38 @@ describe('tools compatibility', () => {
     );
   });
 
+  test('filesystem read_file can access extra allowed dirs but write stays workspace-only', async () => {
+    const context = await createContext();
+    const builtinDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-tools-builtin-'));
+    tempDirs.push(builtinDir);
+    await writeFile(path.join(builtinDir, 'SKILL.md'), '# builtin skill\n', 'utf8');
+
+    const tool = new FilesystemTool({
+      extraAllowedDirs: [builtinDir],
+    });
+
+    const readResult = await tool.execute(
+      {
+        action: 'read_file',
+        path: path.join(builtinDir, 'SKILL.md'),
+      },
+      context,
+    );
+    expect(readResult.ok).toBe(true);
+    expect(readResult.data?.content).toContain('# builtin skill');
+
+    const writeResult = await tool.execute(
+      {
+        action: 'write_file',
+        path: path.join(builtinDir, 'SKILL.md'),
+        content: 'blocked',
+      },
+      context,
+    );
+    expect(writeResult.ok).toBe(false);
+    expect(writeResult.error?.code).toBe('PATH_OUTSIDE_WORKSPACE');
+  });
+
   test('shell tool enforces allowlist', async () => {
     const context = await createContext();
     const tool = new ShellTool({ timeoutSec: 3 });

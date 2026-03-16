@@ -195,4 +195,97 @@ describe('heartbeat runtime compatibility', () => {
     await expect(service.triggerNow()).resolves.toBeNull();
     expect(onExecute).not.toHaveBeenCalled();
   });
+
+  test('decide prompt includes current time context', async () => {
+    const workspacePath = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-heartbeat-'));
+    tempDirs.push(workspacePath);
+
+    const capturedMessages: Array<{ role: string; content?: string }> = [];
+    const service = new HeartbeatService({
+      workspacePath,
+      provider: {
+        async chatWithRetry(params) {
+          capturedMessages.push(...params.messages);
+          return {
+            content: '',
+            finishReason: 'tool_calls',
+            toolCalls: [
+              {
+                id: 'hb_1',
+                name: 'heartbeat',
+                rawArguments: '{"action":"skip"}',
+                arguments: { action: 'skip' },
+              },
+            ],
+            usage: null,
+            raw: {},
+          };
+        },
+      },
+      model: 'gpt-4o-mini',
+    });
+
+    const decide = (service as unknown as {
+      decide: (content: string) => Promise<{ action: 'skip' | 'run'; tasks: string }>;
+    }).decide.bind(service);
+    await decide('- [ ] check status');
+
+    expect(capturedMessages[1]?.content).toContain('Current Time:');
+  });
+
+  test('tick suppresses notify when evaluator returns false', async () => {
+    const workspacePath = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-heartbeat-'));
+    tempDirs.push(workspacePath);
+    await writeFile(path.join(workspacePath, 'HEARTBEAT.md'), '- [ ] check status\n', 'utf8');
+
+    const notified: string[] = [];
+    const service = new HeartbeatService({
+      workspacePath,
+      provider: {
+        async chatWithRetry(params) {
+          const systemContent = typeof params.messages[0]?.content === 'string' ? params.messages[0].content : '';
+          if (systemContent.includes('notification gate')) {
+            return {
+              content: '',
+              finishReason: 'tool_calls',
+              toolCalls: [
+                {
+                  id: 'eval_1',
+                  name: 'evaluate_notification',
+                  rawArguments: '{"should_notify":false}',
+                  arguments: { should_notify: false },
+                },
+              ],
+              usage: null,
+              raw: {},
+            };
+          }
+          return {
+            content: '',
+            finishReason: 'tool_calls',
+            toolCalls: [
+              {
+                id: 'hb_1',
+                name: 'heartbeat',
+                rawArguments: '{"action":"run","tasks":"check status"}',
+                arguments: { action: 'run', tasks: 'check status' },
+              },
+            ],
+            usage: null,
+            raw: {},
+          };
+        },
+      },
+      model: 'gpt-4o-mini',
+      onExecute: async () => 'everything is fine',
+      onNotify: async (content) => {
+        notified.push(content);
+      },
+    });
+
+    const tick = (service as unknown as { tick: () => Promise<string | null> }).tick.bind(service);
+    await tick();
+
+    expect(notified).toEqual([]);
+  });
 });

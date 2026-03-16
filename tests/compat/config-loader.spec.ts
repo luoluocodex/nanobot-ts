@@ -69,6 +69,37 @@ describe('config loader compatibility', () => {
     expect(loaded.config.tools.restrictToWorkspace).toBe(true);
   });
 
+  test('migrates legacy web search provider fields into nested search config', () => {
+    const migrated = migrateLegacyConfig({
+      tools: {
+        web: {
+          tavilyApiKey: 'tv-key',
+          searxngBaseUrl: 'https://searx.example',
+        },
+      },
+    });
+
+    expect(migrated.migrated).toBe(true);
+    const value = migrated.value as {
+      tools: {
+        web: {
+          search: {
+            provider: string;
+            apiKey: string;
+            baseUrl: string;
+          };
+          tavilyApiKey?: string;
+          searxngBaseUrl?: string;
+        };
+      };
+    };
+    expect(value.tools.web.search.provider).toBe('tavily');
+    expect(value.tools.web.search.apiKey).toBe('tv-key');
+    expect(value.tools.web.search.baseUrl).toBe('https://searx.example');
+    expect(value.tools.web.tavilyApiKey).toBeUndefined();
+    expect(value.tools.web.searxngBaseUrl).toBeUndefined();
+  });
+
   test('keeps deprecated memoryWindow while defaulting contextWindowTokens', async () => {
     const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-config-home-'));
     tempDirs.push(homeDir);

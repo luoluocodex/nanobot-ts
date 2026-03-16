@@ -17,6 +17,8 @@ describe('config compatibility', () => {
     expect(config.tools.restrictToWorkspace).toBe(false);
     expect(config.tools.exec.pathAppend).toBe('');
     expect(config.tools.web.proxy).toBeNull();
+    expect(config.tools.web.search.provider).toBe('brave');
+    expect(config.tools.web.search.baseUrl).toBe('');
     expect(config.tools.mcpServers).toEqual({});
     expect(config.gateway.port).toBe(18790);
     expect(config.gateway.heartbeat.enabled).toBe(true);
@@ -31,9 +33,11 @@ describe('config compatibility', () => {
     expect(config.channels.sendProgress).toBe(true);
     expect(config.channels.sendToolHints).toBe(false);
     expect(config.channels.feishu.reactEmoji).toBe('THUMBSUP');
+    expect(config.channels.feishu.replyToMessage).toBe(false);
     expect(config.channels.telegram.allowFrom).toEqual([]);
     expect(config.channels.telegram.replyToMessage).toBe(false);
     expect(config.channels.telegram.groupPolicy).toBe('mention');
+    expect(config.channels.qq.msgFormat).toBe('plain');
     expect(config.channels.whatsapp.bridgeToken).toBe('');
     expect(config.channels.wecom.botId).toBe('');
     expect(config.channels.wecom.secret).toBe('');

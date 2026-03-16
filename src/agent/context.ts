@@ -2,7 +2,7 @@ import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 
 import type { OpenAICompatMessage } from '../providers/types.js';
-import { buildAssistantMessage } from '../utils/helpers.js';
+import { buildAssistantMessage, currentTimeStr } from '../utils/helpers.js';
 import { MemoryStore } from './memory.js';
 import { SkillsLoader } from './skills.js';
 
@@ -128,9 +128,7 @@ export class ContextBuilder {
    * 2. 这些信息只是本轮元数据，不应被模型视为高优先级长期指令。
    */
   private buildRuntimeContext(channel?: string, chatId?: string): string {
-    const now = new Date();
-    const dateText = `${now.toISOString().slice(0, 16).replace('T', ' ')}`;
-    const lines = [`Current Time: ${dateText}`];
+    const lines = [`Current Time: ${currentTimeStr()}`];
     if (channel && chatId) {
       lines.push(`Channel: ${channel}`, `Chat ID: ${chatId}`);
     }

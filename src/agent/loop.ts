@@ -16,6 +16,7 @@ import {
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import { ContextBuilder, type ConversationHistoryItem } from './context.js';
 import { MemoryConsolidator } from './memory.js';
+import { BUILTIN_SKILLS_DIR } from './skills.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 /**
@@ -68,6 +69,9 @@ export class AgentLoop {
         shellPathAppend: this.config.tools.exec.pathAppend,
         fetchImpl: this.fetchImpl,
         mcpServers: this.config.tools.mcpServers,
+        filesystemExtraAllowedDirs: [BUILTIN_SKILLS_DIR],
+        webSearchConfig: this.config.tools.web.search,
+        webProxy: this.config.tools.web.proxy,
       };
       if (options.mcpSessions) {
         toolOptions.mcpSessions = options.mcpSessions;

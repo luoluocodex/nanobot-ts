@@ -36,6 +36,7 @@ export interface DiscordChannelConfig extends ChannelConfigBase {
   token: string;
   gatewayUrl: string;
   intents: number;
+  groupPolicy: 'mention' | 'open';
 }
 
 export interface FeishuChannelConfig extends ChannelConfigBase {
@@ -45,6 +46,7 @@ export interface FeishuChannelConfig extends ChannelConfigBase {
   verificationToken: string;
   reactEmoji: string;
   groupPolicy: 'open' | 'mention';
+  replyToMessage: boolean;
 }
 
 export interface WhatsAppChannelConfig extends ChannelConfigBase {
@@ -110,6 +112,7 @@ export interface SlackChannelConfig extends ChannelConfigBase {
 export interface QQChannelConfig extends ChannelConfigBase {
   appId: string;
   secret: string;
+  msgFormat: 'plain' | 'markdown';
 }
 
 export interface WecomChannelConfig extends ChannelConfigBase {
@@ -250,6 +253,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       token: typeof target.token === 'string' ? target.token : '',
       gatewayUrl: typeof target.gatewayUrl === 'string' ? target.gatewayUrl : '',
       intents: typeof target.intents === 'number' ? target.intents : 0,
+      groupPolicy: target.groupPolicy === 'open' ? 'open' : 'mention',
     } as ChannelConfigMap[TName];
   }
   if (name === 'feishu') {
@@ -262,6 +266,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       verificationToken: typeof target.verificationToken === 'string' ? target.verificationToken : '',
       reactEmoji: typeof target.reactEmoji === 'string' ? target.reactEmoji : 'THUMBSUP',
       groupPolicy: target.groupPolicy === 'open' ? 'open' : 'mention',
+      replyToMessage: typeof target.replyToMessage === 'boolean' ? target.replyToMessage : false,
     } as ChannelConfigMap[TName];
   }
   if (name === 'whatsapp') {
@@ -377,6 +382,7 @@ export function getChannelConfig<TName extends ChannelName>(config: NanobotConfi
       allowFrom: [...target.allowFrom],
       appId: typeof target.appId === 'string' ? target.appId : '',
       secret: typeof target.secret === 'string' ? target.secret : '',
+      msgFormat: target.msgFormat === 'markdown' ? 'markdown' : 'plain',
     } as ChannelConfigMap[TName];
   }
   if (name === 'wecom') {

@@ -554,6 +554,70 @@ describe('provider retry compatibility', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  test('retries once without image blocks when model rejects image input', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(async () => {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: 'Error calling LLM: image_url is not supported by this model' },
+                finish_reason: 'error',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      })
+      .mockImplementationOnce(async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as {
+          messages?: Array<{ content?: unknown }>;
+        };
+        const userContent = body.messages?.[0]?.content;
+        expect(Array.isArray(userContent)).toBe(true);
+        expect(userContent).toEqual([
+          { type: 'text', text: 'look at this image' },
+          { type: 'text', text: '[image omitted]' },
+        ]);
+
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: { content: 'ok without image' },
+                finish_reason: 'stop',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      });
+
+    const provider = new LiteLLMProvider({
+      apiKey: 'test-key',
+      apiBase: 'https://api.example.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await provider.chatWithRetry({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'look at this image' },
+            { type: 'image_url', image_url: { url: 'https://example.com/image.png' } },
+          ],
+        },
+      ],
+    });
+
+    expect(result.content).toBe('ok without image');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('transcription provider compatibility', () => {

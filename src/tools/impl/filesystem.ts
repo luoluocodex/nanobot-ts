@@ -34,6 +34,27 @@ function ensureWithinWorkspace(workspacePath: string, relativePath: string): str
   return target;
 }
 
+function ensureWithinAnyAllowedDirectory(absolutePath: string, allowedDirs: string[]): string {
+  const normalizedTarget = path.resolve(absolutePath);
+  for (const allowedDir of allowedDirs) {
+    const normalizedAllowed = path.resolve(allowedDir);
+    if (
+      normalizedTarget === normalizedAllowed ||
+      normalizedTarget.startsWith(`${normalizedAllowed}${path.sep}`)
+    ) {
+      return normalizedTarget;
+    }
+  }
+  throw new Error('Path escapes workspace boundary');
+}
+
+function resolveReadablePath(workspacePath: string, inputPath: string, extraAllowedDirs: string[]): string {
+  if (!path.isAbsolute(inputPath)) {
+    return ensureWithinWorkspace(workspacePath, inputPath);
+  }
+  return ensureWithinAnyAllowedDirectory(inputPath, [workspacePath, ...extraAllowedDirs]);
+}
+
 function clampInteger(value: unknown, fallback: number, minimum: number, maximum: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return fallback;
@@ -98,6 +119,18 @@ async function walkDirectory(
  */
 export class FilesystemTool implements AgentTool {
   readonly name = 'filesystem';
+  private readonly extraAllowedDirs: string[];
+
+  /**
+   * 初始化文件系统工具。
+   *
+   * @param options `extraAllowedDirs` 仅用于 `read_file` 放行额外只读目录
+   */
+  constructor(options?: {
+    extraAllowedDirs?: string[];
+  }) {
+    this.extraAllowedDirs = options?.extraAllowedDirs ?? [];
+  }
 
   /**
    * 返回工具定义。
@@ -151,7 +184,10 @@ export class FilesystemTool implements AgentTool {
 
     let resolvedPath: string;
     try {
-      resolvedPath = ensureWithinWorkspace(context.workspacePath, inputPath);
+      resolvedPath =
+        action === 'read_file'
+          ? resolveReadablePath(context.workspacePath, inputPath, this.extraAllowedDirs)
+          : ensureWithinWorkspace(context.workspacePath, inputPath);
     } catch (error) {
       return createToolError({
         tool: this.name,

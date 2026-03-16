@@ -1,4 +1,5 @@
 import type { AgentTool, ToolDefinition, ToolExecutionContext, ToolExecutionResult } from '../core/types.js';
+import { logWarn } from '../../utils/logger.js';
 
 /**
  * MCP 会话最小接口。
@@ -275,8 +276,39 @@ export function registerMcpTools(options: {
   if (options.sessions) {
     for (const [serverName, entry] of Object.entries(options.sessions)) {
       connectedNames.add(serverName);
+      const serverConfig =
+        options.servers && typeof options.servers[serverName] === 'object' && options.servers[serverName] !== null
+          ? (options.servers[serverName] as Record<string, unknown>)
+          : null;
+      const enabledTools = Array.isArray(serverConfig?.enabledTools)
+        ? serverConfig.enabledTools.filter((item): item is string => typeof item === 'string')
+        : ['*'];
+      const allowAllTools = enabledTools.includes('*');
+      const matchedEnabledTools = new Set<string>();
+
       for (const toolDef of entry.tools) {
+        const wrappedName = `mcp_${serverName}_${toolDef.name}`;
+        if (!allowAllTools && !enabledTools.includes(toolDef.name) && !enabledTools.includes(wrappedName)) {
+          continue;
+        }
+        if (enabledTools.includes(toolDef.name)) {
+          matchedEnabledTools.add(toolDef.name);
+        }
+        if (enabledTools.includes(wrappedName)) {
+          matchedEnabledTools.add(wrappedName);
+        }
         tools.push(new McpToolWrapper(entry.session, serverName, toolDef, entry.toolTimeout ?? 30));
+      }
+
+      if (!allowAllTools) {
+        const unmatched = enabledTools.filter((name) => !matchedEnabledTools.has(name));
+        if (unmatched.length > 0) {
+          logWarn({
+            module: 'tools.mcp',
+            action: 'enabled_tools_not_found',
+            detail: `server=${serverName} names=${unmatched.join(',')}`,
+          });
+        }
       }
     }
   }
