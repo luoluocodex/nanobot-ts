@@ -16,6 +16,7 @@
 - 提供 `spawn` 后台子任务路径，并通过 `SubagentManager` 管理生命周期与异步回传。
 - 子任务完成后按 system-announce 语义触发主代理总结，再回传用户会话。
 - `processDirect()` 现带全局串行锁和 session 级 active task 跟踪，`/stop` 可取消当前 session 的前台任务与后台 subagent，`/restart` 会显式复用当前 Node 入口脚本触发进程级重启。
+- `processDirect()` 还支持 `/new` 清空当前 session，并把未归档消息放到后台归档；`close()` 会在 CLI/gateway 退出前收口这些后台任务。
 
 ## 关键类与类型
 - `AgentLoop`

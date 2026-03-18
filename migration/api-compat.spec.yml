@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "d6df665a2c72aa3ac2226e77a380eaf3d18f4f6a"
+  baseline_ref: "f72ceb7a3c9a1be1e095bf16d0578962b12704e6"
 
 compatibility:
   strict_mode: true
@@ -24,6 +24,7 @@ config:
     - "channels.feishu.reactEmoji"
     - "channels.feishu.groupPolicy"
     - "channels.feishu.replyToMessage"
+    - "channels.slack.doneEmoji"
     - "channels.telegram.groupPolicy"
     - "channels.discord.groupPolicy"
     - "channels.wecom.botId"

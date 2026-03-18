@@ -34,6 +34,7 @@ describe('config compatibility', () => {
     expect(config.channels.sendToolHints).toBe(false);
     expect(config.channels.feishu.reactEmoji).toBe('THUMBSUP');
     expect(config.channels.feishu.replyToMessage).toBe(false);
+    expect(config.channels.slack.doneEmoji).toBe('white_check_mark');
     expect(config.channels.telegram.allowFrom).toEqual([]);
     expect(config.channels.telegram.replyToMessage).toBe(false);
     expect(config.channels.telegram.groupPolicy).toBe('mention');

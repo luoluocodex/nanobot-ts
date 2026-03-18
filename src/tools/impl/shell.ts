@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import type { AgentTool, ToolExecutionContext, ToolExecutionResult } from '../core/types.js';
 import { createToolError } from '../core/errors.js';
+import { containsInternalUrl } from '../../security/index.js';
 
 const DEFAULT_ALLOWED_COMMANDS = new Set(['pwd', 'ls', 'echo', 'date', 'whoami', 'uname']);
 const BLOCKED_META_CHARS = /[|&;><`$()]/;
@@ -50,13 +51,16 @@ export class ShellTool implements AgentTool {
     };
   }
 
-  private validateCommand(command: string): { ok: true; commandName: string } | { ok: false; message: string } {
+  private async validateCommand(command: string): Promise<{ ok: true; commandName: string } | { ok: false; message: string }> {
     const trimmed = command.trim();
     if (!trimmed) {
       return { ok: false, message: 'command is empty' };
     }
     if (trimmed.includes('\n') || BLOCKED_META_CHARS.test(trimmed)) {
       return { ok: false, message: 'command contains blocked shell meta characters' };
+    }
+    if (await containsInternalUrl(trimmed)) {
+      return { ok: false, message: 'command contains blocked internal/private URL' };
     }
     const commandName = trimmed.split(/\s+/)[0] ?? '';
     if (!DEFAULT_ALLOWED_COMMANDS.has(commandName)) {
@@ -127,7 +131,7 @@ export class ShellTool implements AgentTool {
       });
     }
 
-    const validation = this.validateCommand(command);
+    const validation = await this.validateCommand(command);
     if (!validation.ok) {
       return createToolError({
         tool: this.name,

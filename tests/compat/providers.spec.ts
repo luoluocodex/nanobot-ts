@@ -579,6 +579,7 @@ describe('provider retry compatibility', () => {
         expect(Array.isArray(userContent)).toBe(true);
         expect(userContent).toEqual([
           { type: 'text', text: 'look at this image' },
+          { type: 'text', text: '[image: /tmp/demo-image.png]' },
           { type: 'text', text: '[image omitted]' },
         ]);
 
@@ -609,11 +610,31 @@ describe('provider retry compatibility', () => {
           role: 'user',
           content: [
             { type: 'text', text: 'look at this image' },
-            { type: 'image_url', image_url: { url: 'https://example.com/image.png' } },
+            {
+              type: 'image_url',
+              image_url: { url: 'https://example.com/image.png' },
+              _meta: { path: '/tmp/demo-image.png' },
+            },
+            { type: 'image_url', image_url: { url: 'https://example.com/image-2.png' } },
           ],
         },
       ],
     });
+
+    const firstCallBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}')) as {
+      messages?: Array<{ content?: unknown }>;
+    };
+    expect(firstCallBody.messages?.[0]?.content).toEqual([
+      { type: 'text', text: 'look at this image' },
+      {
+        type: 'image_url',
+        image_url: { url: 'https://example.com/image.png' },
+      },
+      {
+        type: 'image_url',
+        image_url: { url: 'https://example.com/image-2.png' },
+      },
+    ]);
 
     expect(result.content).toBe('ok without image');
     expect(fetchMock).toHaveBeenCalledTimes(2);

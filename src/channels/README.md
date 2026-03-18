@@ -11,12 +11,12 @@
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
 - Telegram：HTTP 发送 + long polling 入站 + 请求层 proxy + 媒体下载 + 语音转写（可选 Groq）+ `groupPolicy` 群聊 mention/reply gating + forum topic thread 透传。
 - Discord：REST 发送 + Gateway 入站 + 附件下载 + 音频转写（可选 Groq）+ `groupPolicy` 群聊 mention/open 策略。
-- Feishu：OpenAPI 发送 + 官方 Node SDK `WSClient` 长连接入站，补齐 post 富文本提取、card table 分片 helper、`replyToMessage` 回复 API、reply context 注入与 `_tool_hint` interactive card。
+- Feishu：OpenAPI 发送 + 官方 Node SDK `WSClient` 长连接入站，补齐 post 富文本提取、card table 分片 helper、markdown text/post/interactive 分流、媒体上传、`replyToMessage` 回复 API、reply context 注入与 `_tool_hint` interactive card。
 - WhatsApp：bridge WebSocket 入站/出站双向链路。
 - DingTalk：Stream SDK 入站 + OpenAPI 出站，支持群聊 `group:` 路由、语音识别文本回退，以及 `file/picture/richText` 附件下载与路径注入。
 - Email：IMAP 轮询入站 + SMTP 出站。
 - Matrix：补齐 typing 保活、群策略、线程 metadata、媒体下载/上传、E2EE 附件路径与 Markdown HTML 清洗语义；真实 SDK 通过注入客户端接线。
-- Slack：已补齐 outbound thread/media 发送语义；Socket Mode 入站细节后续继续对齐。
+- Slack：已补齐 outbound thread/media 发送语义，并同步 `reactEmoji`/`doneEmoji` reaction 状态；Socket Mode 入站细节后续继续对齐。
 - QQ：已补齐 group/c2c chat 路由、消息去重、`msg_seq`、纯文本/Markdown 发送语义，兼容 legacy client；真实 SDK 连接后续继续对齐。
 - WeCom：已补齐 WebSocket 事件注册、welcome 回包、媒体保存与 reply-stream 发送语义；真实 SDK 通过 injected client contract 接线。
 - Mochat：当前为运行时包装器，已接入配置与调度入口，后续补齐协议细节。

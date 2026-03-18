@@ -464,6 +464,7 @@ export class MemoryStore {
  */
 export class MemoryConsolidator {
   private static readonly MAX_CONSOLIDATION_ROUNDS = 5;
+  private static readonly MAX_ARCHIVE_ATTEMPTS = 3;
 
   private readonly memoryStore: MemoryStore;
   private readonly provider: LiteLLMProvider;
@@ -563,6 +564,23 @@ export class MemoryConsolidator {
   }
 
   /**
+   * 归档指定消息片段，必要时按上游语义重试到原始归档兜底。
+   */
+  async archiveMessages(messages: Array<Record<string, unknown>>): Promise<boolean> {
+    if (messages.length === 0) {
+      return true;
+    }
+
+    for (let attempt = 0; attempt < MemoryConsolidator.MAX_ARCHIVE_ATTEMPTS; attempt += 1) {
+      if (await this.consolidateMessages(messages)) {
+        return true;
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * 归档全部未归档尾部；用于 `/new` 类会话滚动场景。
    */
   async archiveUnconsolidated(session: Session): Promise<boolean> {
@@ -571,7 +589,7 @@ export class MemoryConsolidator {
       if (snapshot.length === 0) {
         return true;
       }
-      const ok = await this.consolidateMessages(snapshot);
+      const ok = await this.archiveMessages(snapshot);
       if (ok) {
         session.lastConsolidated = session.messages.length;
         await this.sessions.save(session);

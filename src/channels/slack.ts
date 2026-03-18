@@ -6,6 +6,8 @@ import type { ChannelRuntimeContext, SlackChannelConfig } from './types.js';
 interface SlackWebClientLike {
   chatPostMessage: (options: { channel: string; text: string; thread_ts?: string }) => Promise<void>;
   filesUploadV2: (options: { channel: string; file: string; thread_ts?: string }) => Promise<void>;
+  reactionsAdd?: (options: { channel: string; name: string; timestamp: string }) => Promise<void>;
+  reactionsRemove?: (options: { channel: string; name: string; timestamp: string }) => Promise<void>;
 }
 
 /**
@@ -78,6 +80,9 @@ export class SlackChannel extends BaseChannelAdapter<SlackChannelConfig> {
     }
 
     this.recordSentMessage(message);
+    if (message.metadata._progress !== true) {
+      await this.updateReactionEmoji(message.chatId, slackMetadata.eventTs);
+    }
     logInfo({
       module: 'channels.slack',
       action: 'send_message',
@@ -89,18 +94,62 @@ export class SlackChannel extends BaseChannelAdapter<SlackChannelConfig> {
   /**
    * 读取 Slack metadata。
    */
-  private toSlackMetadata(metadata: Record<string, unknown>): { threadTs?: string; channelType?: string } {
+  private toSlackMetadata(metadata: Record<string, unknown>): { threadTs?: string; channelType?: string; eventTs?: string } {
     const rawSlack = metadata.slack;
     if (!rawSlack || typeof rawSlack !== 'object' || Array.isArray(rawSlack)) {
       return {};
     }
-    const result: { threadTs?: string; channelType?: string } = {};
+    const result: { threadTs?: string; channelType?: string; eventTs?: string } = {};
     if (typeof (rawSlack as Record<string, unknown>).thread_ts === 'string') {
       result.threadTs = (rawSlack as Record<string, unknown>).thread_ts as string;
     }
     if (typeof (rawSlack as Record<string, unknown>).channel_type === 'string') {
       result.channelType = (rawSlack as Record<string, unknown>).channel_type as string;
     }
+    const rawEvent = (rawSlack as Record<string, unknown>).event;
+    if (rawEvent && typeof rawEvent === 'object' && !Array.isArray(rawEvent)) {
+      const eventTs = (rawEvent as Record<string, unknown>).ts;
+      if (typeof eventTs === 'string') {
+        result.eventTs = eventTs;
+      }
+    }
     return result;
+  }
+
+  /**
+   * 更新 Slack 消息反应状态。
+   *
+   * 说明：
+   * 1. 先移除 in-progress 反应，再补上完成反应。
+   * 2. 反应更新失败不应影响消息发送主流程。
+   */
+  private async updateReactionEmoji(chatId: string, ts?: string): Promise<void> {
+    if (!this.webClient || !ts) {
+      return;
+    }
+
+    try {
+      await this.webClient.reactionsRemove?.({
+        channel: chatId,
+        name: this.config.reactEmoji,
+        timestamp: ts,
+      });
+    } catch {
+      // 反应状态只是附加体验，不应阻断消息发送。
+    }
+
+    if (!this.config.doneEmoji) {
+      return;
+    }
+
+    try {
+      await this.webClient.reactionsAdd?.({
+        channel: chatId,
+        name: this.config.doneEmoji,
+        timestamp: ts,
+      });
+    } catch {
+      // 同上，完成反应更新失败不影响主流程。
+    }
   }
 }

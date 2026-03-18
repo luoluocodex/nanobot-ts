@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: d6df665a2c72aa3ac2226e77a380eaf3d18f4f6a
-updated_at: 2026-03-16
+baseline_ref: f72ceb7a3c9a1be1e095bf16d0578962b12704e6
+updated_at: 2026-03-18
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -120,7 +120,7 @@ scopes:
           - "src/providers/adapters/openai-compat-adapter.ts"
         state: done
         diff_type: split
-        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback, provider-owned generation defaults, gateway extra kwargs, image-input retry fallback, and optional LangSmith traceable wrapping"
+        note: "Unified facade + provider factory + native adapters (OpenRouter/Anthropic/Gemini Vertex/Volcengine) with OpenAI-compatible fallback, provider-owned generation defaults, gateway extra kwargs, image-input retry fallback, `_meta.path`-aware image placeholder fallback, message sanitization, and optional LangSmith traceable wrapping"
       - upstream: "nanobot/providers/transcription.py"
         ts:
           - "src/providers/transcription.ts"
@@ -190,7 +190,7 @@ scopes:
           - "src/agent/loop.ts"
         state: done
         diff_type: rename
-        note: "Restart command keeps explicit Node entry-script relaunch semantics; task loop/tool replay behavior stays aligned, including builtin-skills readonly access and configurable web search wiring"
+        note: "Restart command keeps explicit Node entry-script relaunch semantics; task loop/tool replay behavior stays aligned, including builtin-skills readonly access, `/new` session reset, background archive scheduling, and configurable web search wiring"
       - upstream: "nanobot/agent/subagent.py"
         ts:
           - "src/agent/subagent.ts"
@@ -207,7 +207,7 @@ scopes:
           - "src/agent/memory.ts"
         state: done
         diff_type: rename
-        note: "MemoryStore introduced with daily and long-term memory operations, explicit save_memory toolChoice, and auto fallback for unsupported providers"
+        note: "MemoryStore introduced with daily and long-term memory operations, explicit save_memory toolChoice, archive retry handling, and auto fallback for unsupported providers"
       - upstream: "nanobot/agent/skills.py"
         ts:
           - "src/agent/skills.ts"
@@ -282,6 +282,23 @@ scopes:
         state: done
         diff_type: python_package_marker
 
+  - scope: security
+    upstream_root: "nanobot/security/"
+    ts_root: "src/security/"
+    status: done
+    file_map:
+      - upstream: "nanobot/security/__init__.py"
+        ts:
+          - "src/security/index.ts"
+        state: done
+        diff_type: python_package_marker
+      - upstream: "nanobot/security/network.py"
+        ts:
+          - "src/security/network.ts"
+        state: done
+        diff_type: rename
+        note: "Network guard module blocks private/internal URL targets for web and shell helpers"
+
   - scope: channels
     upstream_root: "nanobot/channels/"
     ts_root: "src/channels/"
@@ -329,7 +346,7 @@ scopes:
           - "src/config/schema.ts"
         state: done
         diff_type: split
-        note: "Feishu runtime plus config mapping now covers replyToMessage, reply-context injection, tool-hint card formatting, and group-policy gating"
+        note: "Feishu runtime plus config mapping now covers replyToMessage, reply-context injection, markdown text/post/interactive routing, media upload, tool-hint card formatting, and group-policy gating"
       - upstream: "nanobot/channels/whatsapp.py"
         ts:
           - "src/channels/whatsapp.ts"
@@ -345,6 +362,7 @@ scopes:
           - "src/channels/slack.ts"
         state: done
         diff_type: runtime_wrapper
+        note: "Slack runtime wrapper now syncs done reaction state with reactEmoji/doneEmoji and keeps outbound progress semantics aligned"
       - upstream: "nanobot/channels/qq.py"
         ts:
           - "src/channels/qq.ts"
@@ -415,6 +433,7 @@ scopes:
           - "src/session/manager.ts"
         state: done
         diff_type: rename
+        note: "Session history window now defaults to 500 messages, drops orphan tool results, and exposes cache invalidation for `/new`-style resets"
       - upstream: "nanobot/session/__init__.py"
         ts:
           - "src/session/index.ts"

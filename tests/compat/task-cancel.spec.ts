@@ -222,6 +222,23 @@ describe('task cancel compatibility', () => {
     expect(slowTool.aborted).toHaveBeenCalledTimes(1);
   });
 
+  test('new command clears the active session and returns a fresh marker', async () => {
+    const context = await createLoopContext();
+    const session = await context.sessionManager.getOrCreate('cli:new-session');
+    session.addMessage('user', 'old content');
+    await context.sessionManager.save(session);
+
+    const loop = new AgentLoop(context);
+    const result = await loop.processDirect('/new', 'cli:new-session');
+    await loop.close();
+
+    expect(result.finishReason).toBe('new');
+    expect(result.content).toBe('New session started.');
+
+    const cleared = await context.sessionManager.getOrCreate('cli:new-session');
+    expect(cleared.messages).toHaveLength(0);
+  });
+
   test('subagent manager cancels tasks by session', async () => {
     const aborted = vi.fn();
     const manager = new SubagentManager({

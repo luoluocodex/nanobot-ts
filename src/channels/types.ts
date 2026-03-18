@@ -117,6 +117,7 @@ export interface SlackChannelConfig extends ChannelConfigBase {
   userTokenReadOnly: boolean;
   replyInThread: boolean;
   reactEmoji: string;
+  doneEmoji: string;
   groupPolicy: string;
   groupAllowFrom: string[];
   dm: SlackDmConfig;

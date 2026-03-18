@@ -10,6 +10,7 @@
 - 提供上游兼容的数据层（`sessions/*.jsonl`、`cron/jobs.json`）。
 - 提供 Provider 原生优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底的解析与调用能力。
 - 提供 AgentLoop + Tools（含 `message/spawn`）执行闭环。
+- 提供跨工具复用的网络安全校验能力（`src/security`，用于 SSRF 与内部 URL 检测）。
 - 提供内置技能目录与技能文档加载基础能力（`src/skills`）。
 - 提供多通道接入与统一消息总线闭环。
 - 提供 gateway WebSocket 事件桥接与心跳/错误事件协议。
@@ -22,6 +23,7 @@
 - `agent/`：AgentLoop 与工具调用闭环。
 - `skills/`：内置技能文档与辅助脚本。
 - `tools/`：工具注册与实现。
+- `security/`：网络安全校验与内部 URL 检测。
 - `channels/`：多通道适配器与管理器。
 - `bus/`：统一消息协议与事件总线。
 - `gateway/`：WebSocket 网关事件桥接实现。
@@ -30,4 +32,4 @@
 - `heartbeat/`：周期唤醒与 HEARTBEAT.md 检查。
 
 ## Keywords
-nanobot-ts, cli, config, providers, agent loop, skills, tools, channels, gateway websocket, message bus, session, cron, heartbeat
+nanobot-ts, cli, config, providers, agent loop, skills, tools, security, channels, gateway websocket, message bus, session, cron, heartbeat

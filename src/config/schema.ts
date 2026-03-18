@@ -156,6 +156,7 @@ const NanobotConfigSchema = z
           userTokenReadOnly: z.boolean().default(true),
           replyInThread: z.boolean().default(true),
           reactEmoji: z.string().default('eyes'),
+          doneEmoji: z.string().default('white_check_mark'),
           groupPolicy: z.string().default('mention'),
           groupAllowFrom: z.array(z.string()).default([]),
           dm: SlackDmConfigSchema.default({}),

@@ -191,6 +191,23 @@ describe('tools compatibility', () => {
     expect(ok.data?.stdout).toContain(path.join(context.workspacePath, 'scripts'));
   });
 
+  test('shell tool blocks commands containing private URLs', async () => {
+    const context = await createContext();
+    const tool = new ShellTool({ timeoutSec: 3 });
+
+    const blocked = await tool.execute(
+      {
+        action: 'exec',
+        command: 'echo http://127.0.0.1:8080',
+      },
+      context,
+    );
+
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error?.code).toBe('COMMAND_NOT_ALLOWED');
+    expect(blocked.error?.message).toContain('internal/private URL');
+  });
+
   test('cron tool can add and list jobs', async () => {
     const context = await createContext();
     const tool = new CronTool();

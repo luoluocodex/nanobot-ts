@@ -43,6 +43,7 @@ export class AgentLoop {
   private readonly memoryConsolidator: MemoryConsolidator;
   private processingQueue: Promise<void> = Promise.resolve();
   private readonly activeTasks = new Map<string, Map<string, AbortController>>();
+  private readonly backgroundTasks = new Set<Promise<void>>();
 
   /**
    * 初始化 AgentLoop。
@@ -214,6 +215,7 @@ export class AgentLoop {
         finishReason: 'provider_unavailable',
       });
       await this.sessionManager.save(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return fallback;
     }
 
@@ -232,7 +234,7 @@ export class AgentLoop {
         thinking_blocks: response.thinkingBlocks ?? undefined,
       });
       await this.sessionManager.save(session);
-      await this.memoryConsolidator.maybeConsolidateByTokens(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return content;
     } catch (error) {
       // 模型调用异常时仍返回可读 fallback，避免用户侧“无响应”。
@@ -249,6 +251,7 @@ export class AgentLoop {
         finishReason: 'provider_error',
       });
       await this.sessionManager.save(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return fallback;
     }
   }
@@ -365,6 +368,9 @@ export class AgentLoop {
     if (input.trim().toLowerCase() === '/restart') {
       return await this.handleRestartCommand(sessionKey);
     }
+    if (input.trim().toLowerCase() === '/new') {
+      return await this.handleNewCommand(sessionKey);
+    }
 
     const taskId = randomUUID().slice(0, 8);
     const controller = new AbortController();
@@ -427,6 +433,7 @@ export class AgentLoop {
         finalContent = 'No provider resolved. Please configure providers in ~/.nanobot/config.json.';
         session.addMessage('assistant', finalContent, { finishReason });
         await this.sessionManager.save(session);
+        this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
         return {
           content: finalContent,
           sessionKey,
@@ -504,7 +511,7 @@ export class AgentLoop {
           thinking_blocks: response.thinkingBlocks ?? undefined,
         });
         await this.sessionManager.save(session);
-        await this.memoryConsolidator.maybeConsolidateByTokens(session);
+        this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
         return {
           content: finalContent,
           sessionKey,
@@ -633,7 +640,7 @@ export class AgentLoop {
     });
     session.addMessage('assistant', finalContent, { finishReason });
     await this.sessionManager.save(session);
-    await this.memoryConsolidator.maybeConsolidateByTokens(session);
+    this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
     return {
       content: finalContent,
       sessionKey,
@@ -684,6 +691,34 @@ export class AgentLoop {
     if (tasks.size === 0) {
       this.activeTasks.delete(sessionKey);
     }
+  }
+
+  /**
+   * 处理 `/new` 命令。
+   *
+   * 说明：
+   * 1. 先立即清空当前会话，保证前台反馈没有阻塞。
+   * 2. 旧消息归档放到后台执行，避免归档失败拖慢用户切换。
+   */
+  private async handleNewCommand(sessionKey: string): Promise<AgentLoopResult> {
+    const session = await this.sessionManager.getOrCreate(sessionKey);
+    const snapshot = session.messages.slice(session.lastConsolidated) as Array<Record<string, unknown>>;
+    session.clear();
+    await this.sessionManager.save(session);
+    this.sessionManager.invalidate(sessionKey);
+    if (snapshot.length > 0) {
+      this.scheduleBackground(this.memoryConsolidator.archiveMessages(snapshot));
+    }
+
+    return {
+      content: 'New session started.',
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'new',
+      suppressOutbound: false,
+    };
   }
 
   /**
@@ -756,6 +791,20 @@ export class AgentLoop {
   }
 
   /**
+   * 等待后台归档任务完成。
+   *
+   * 说明：
+   * 1. 该方法用于 CLI/gateway 退出前收口后台任务。
+   * 2. 采用循环等待，确保关闭时已经排队的任务全部完成。
+   */
+  async close(): Promise<void> {
+    while (this.backgroundTasks.size > 0) {
+      const tasks = [...this.backgroundTasks];
+      await Promise.allSettled(tasks);
+    }
+  }
+
+  /**
    * 生成重启当前 CLI 的 Node 参数。
    *
    * 为什么不直接复用 `process.argv[0]`：
@@ -775,6 +824,27 @@ export class AgentLoop {
    */
   private isAbortError(error: unknown, signal: AbortSignal): boolean {
     return signal.aborted || (error instanceof Error && error.name === 'AbortError');
+  }
+
+  /**
+   * 追踪后台任务，便于关闭时统一收口。
+   */
+  private scheduleBackground(task: Promise<unknown>): void {
+    let tracked: Promise<void>;
+    tracked = task
+      .catch((error) => {
+        logWarn({
+          module: 'agent.loop',
+          action: 'background_task_failed',
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+          detail: 'memory_consolidation',
+        });
+      })
+      .then(() => undefined)
+      .finally(() => {
+        this.backgroundTasks.delete(tracked);
+      });
+    this.backgroundTasks.add(tracked);
   }
 
   /**

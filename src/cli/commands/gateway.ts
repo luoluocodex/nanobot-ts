@@ -198,6 +198,7 @@ export function registerGatewayCommand(program: Command): void {
         cronService.stop();
         await channelManager.stopAll();
         await gateway.stop();
+        await agentLoop.close();
       };
       process.once('SIGINT', () => {
         void shutdown();

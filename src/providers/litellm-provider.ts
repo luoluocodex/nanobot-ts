@@ -62,14 +62,6 @@ export class LiteLLMProvider {
     'server error',
     'temporarily unavailable',
   ] as const;
-  private static readonly IMAGE_UNSUPPORTED_MARKERS = [
-    'image_url is only supported',
-    'does not support image',
-    'images are not supported',
-    'image input is not supported',
-    'image_url is not supported',
-    'unsupported image input',
-  ] as const;
 
   private readonly resolvedProvider: ResolvedProvider;
   private readonly providerFactory: ProviderFactory;
@@ -161,19 +153,17 @@ export class LiteLLMProvider {
       }
 
       if (!LiteLLMProvider.isTransientError(response.content)) {
-        if (LiteLLMProvider.isImageUnsupportedError(response.content)) {
-          const strippedMessages = LiteLLMProvider.stripImageContent(request.messages);
-          if (strippedMessages) {
-            logWarn({
-              module: 'providers.litellm_provider',
-              action: 'retry_without_images',
-              detail: `provider=${this.resolvedProvider.name}`,
-            });
-            return await this.safeRunChat({
-              ...request,
-              messages: strippedMessages,
-            });
-          }
+        const strippedMessages = LiteLLMProvider.stripImageContent(request.messages);
+        if (strippedMessages) {
+          logWarn({
+            module: 'providers.litellm_provider',
+            action: 'retry_without_images',
+            detail: `provider=${this.resolvedProvider.name}`,
+          });
+          return await this.safeRunChat({
+            ...request,
+            messages: strippedMessages,
+          });
         }
         return response;
       }
@@ -211,12 +201,50 @@ export class LiteLLMProvider {
     return LiteLLMProvider.TRANSIENT_ERROR_MARKERS.some((marker) => normalized.includes(marker));
   }
 
-  /**
-   * 判断错误文本是否表示“当前模型不支持图片输入”。
-   */
-  private static isImageUnsupportedError(content: string | null | undefined): boolean {
-    const normalized = (content ?? '').toLowerCase();
-    return LiteLLMProvider.IMAGE_UNSUPPORTED_MARKERS.some((marker) => normalized.includes(marker));
+  private sanitizeMessages(messages: LLMChatParams['messages']): LLMChatParams['messages'] {
+    return messages.map((message) => {
+      if (!Array.isArray(message.content)) {
+        return message;
+      }
+
+      const nextContent: Array<Record<string, unknown>> = [];
+      for (const part of message.content) {
+        if (!part || typeof part !== 'object' || Array.isArray(part)) {
+          continue;
+        }
+
+        const item = { ...(part as Record<string, unknown>) };
+        if (item._meta && typeof item._meta === 'object') {
+          delete item._meta;
+        }
+        if (
+          (item.type === 'text' || item.type === 'input_text' || item.type === 'output_text') &&
+          typeof item.text === 'string' &&
+          item.text.length === 0
+        ) {
+          continue;
+        }
+        nextContent.push(item);
+      }
+
+      if (nextContent.length === 0) {
+        if (message.role === 'assistant' && message.tool_calls && message.tool_calls.length > 0) {
+          return {
+            ...message,
+            content: null,
+          };
+        }
+        return {
+          ...message,
+          content: '',
+        };
+      }
+
+      return {
+        ...message,
+        content: nextContent,
+      };
+    });
   }
 
   /**
@@ -232,9 +260,11 @@ export class LiteLLMProvider {
       const nextContent = message.content.map((part) => {
         if (part && typeof part === 'object' && (part as { type?: unknown }).type === 'image_url') {
           foundImage = true;
+          const meta = part as { _meta?: { path?: unknown } };
+          const path = typeof meta._meta?.path === 'string' ? meta._meta.path.trim() : '';
           return {
             type: 'text',
-            text: '[image omitted]',
+            text: path ? `[image: ${path}]` : '[image omitted]',
           };
         }
         return part;
@@ -350,11 +380,15 @@ export class LiteLLMProvider {
    * 在保持主链路可用的前提下，按需执行 LangSmith 包装后的 LLM 调用。
    */
   private async executeRunChat(params: LLMChatParams): Promise<OpenAICompatChatResult> {
+    const sanitizedParams = {
+      ...params,
+      messages: this.sanitizeMessages(params.messages),
+    };
     const wrapped = await this.getLangSmithWrappedRunChat();
     if (!wrapped) {
-      return await this.runChat(params);
+      return await this.runChat(sanitizedParams);
     }
-    return await wrapped(params);
+    return await wrapped(sanitizedParams);
   }
 
   /**

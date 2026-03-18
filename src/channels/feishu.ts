@@ -1,5 +1,9 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import type { OutboundMessage } from '../bus/index.js';
 import { logInfo, logWarn } from '../utils/logger.js';
+import { pathExists } from '../utils/fs.js';
 import { BaseChannelAdapter } from './base.js';
 import { postJson } from './http-client.js';
 import type { ChannelMediaItem, ChannelRuntimeContext, FeishuChannelConfig } from './types.js';
@@ -136,6 +140,36 @@ export function _splitElementsByTableLimit(elements: FeishuCardElement[]): Feish
  */
 export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
   private static readonly REPLY_CONTEXT_MAX_LEN = 200;
+  private static readonly _TABLE_RE =
+    /((?:^[ \t]*\|.+\|[ \t]*\n)(?:^[ \t]*\|[-:\s|]+\|[ \t]*\n)(?:^[ \t]*\|.+\|[ \t]*\n?)+)/gm;
+  private static readonly _CODE_BLOCK_RE = /(```[\s\S]*?```)/g;
+  private static readonly _COMPLEX_MD_RE =
+    /```|^\|.+\|.*\n\s*\|[-:\s|]+\||^#{1,6}\s+/m;
+  private static readonly _MD_BOLD_RE = /\*\*(.+?)\*\*/g;
+  private static readonly _MD_BOLD_UNDERSCORE_RE = /__(.+?)__/g;
+  private static readonly _MD_ITALIC_RE = /(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g;
+  private static readonly _MD_STRIKE_RE = /~~(.+?)~~/g;
+  private static readonly _MD_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g;
+  private static readonly _LIST_RE = /^[\s]*[-*+]\s+/m;
+  private static readonly _OLIST_RE = /^[\s]*\d+\.\s+/m;
+  private static readonly _TEXT_MAX_LEN = 200;
+  private static readonly _POST_MAX_LEN = 2000;
+  private static readonly _IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.ico', '.tiff', '.tif']);
+  private static readonly _AUDIO_EXTS = new Set(['.opus']);
+  private static readonly _VIDEO_EXTS = new Set(['.mp4', '.mov', '.avi']);
+  private static readonly _FILE_TYPE_MAP = new Map<string, string>([
+    ['.opus', 'opus'],
+    ['.mp4', 'mp4'],
+    ['.mov', 'stream'],
+    ['.avi', 'stream'],
+    ['.pdf', 'pdf'],
+    ['.doc', 'doc'],
+    ['.docx', 'doc'],
+    ['.xls', 'xls'],
+    ['.xlsx', 'xls'],
+    ['.ppt', 'ppt'],
+    ['.pptx', 'ppt'],
+  ]);
   private tokenCache: TenantTokenCache | null = null;
   private wsClient: any = null;
 
@@ -167,6 +201,404 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
    */
   static _splitElementsByTableLimit(elements: FeishuCardElement[]): FeishuCardElement[][] {
     return _splitElementsByTableLimit(elements);
+  }
+
+  /**
+   * 剥离 markdown 基础格式标记，供表格和标题显示使用。
+   */
+  private static _stripMdFormatting(text: string): string {
+    return text
+      .replace(FeishuChannel._MD_BOLD_RE, '$1')
+      .replace(FeishuChannel._MD_BOLD_UNDERSCORE_RE, '$1')
+      .replace(FeishuChannel._MD_ITALIC_RE, '$1')
+      .replace(FeishuChannel._MD_STRIKE_RE, '$1');
+  }
+
+  /**
+   * 判断 Feishu 消息应采用的发送格式。
+   *
+   * 规则对齐上游：
+   * 1. 复杂 markdown 直接走 interactive card。
+   * 2. 含简单格式但无复杂结构时，优先 post 或 interactive。
+   * 3. 简短纯文本走 text，较长纯文本走 post。
+   */
+  private static _detectMsgFormat(content: string): 'text' | 'post' | 'interactive' {
+    const stripped = content.trim();
+    if (!stripped) {
+      return 'text';
+    }
+    FeishuChannel._COMPLEX_MD_RE.lastIndex = 0;
+    if (FeishuChannel._COMPLEX_MD_RE.test(stripped)) {
+      return 'interactive';
+    }
+    if (stripped.length > FeishuChannel._POST_MAX_LEN) {
+      return 'interactive';
+    }
+    FeishuChannel._MD_BOLD_RE.lastIndex = 0;
+    FeishuChannel._MD_BOLD_UNDERSCORE_RE.lastIndex = 0;
+    FeishuChannel._MD_ITALIC_RE.lastIndex = 0;
+    FeishuChannel._MD_STRIKE_RE.lastIndex = 0;
+    if (
+      FeishuChannel._MD_BOLD_RE.test(stripped) ||
+      FeishuChannel._MD_BOLD_UNDERSCORE_RE.test(stripped) ||
+      FeishuChannel._MD_ITALIC_RE.test(stripped) ||
+      FeishuChannel._MD_STRIKE_RE.test(stripped)
+    ) {
+      return 'interactive';
+    }
+    FeishuChannel._LIST_RE.lastIndex = 0;
+    FeishuChannel._OLIST_RE.lastIndex = 0;
+    if (FeishuChannel._LIST_RE.test(stripped) || FeishuChannel._OLIST_RE.test(stripped)) {
+      return 'interactive';
+    }
+    FeishuChannel._MD_LINK_RE.lastIndex = 0;
+    if (FeishuChannel._MD_LINK_RE.test(stripped)) {
+      return 'post';
+    }
+    if (stripped.length <= FeishuChannel._TEXT_MAX_LEN) {
+      return 'text';
+    }
+    return 'post';
+  }
+
+  /**
+   * 将 markdown 转为 Feishu post JSON。
+   *
+   * 仅保留链接为 `a` 标签，其他内容按文本段落输出。
+   */
+  private static _markdownToPost(content: string): string {
+    const lines = content.trim().split('\n');
+    const paragraphs: Array<Array<Record<string, unknown>>> = [];
+
+    for (const line of lines) {
+      const elements: Array<Record<string, unknown>> = [];
+      let lastEnd = 0;
+      FeishuChannel._MD_LINK_RE.lastIndex = 0;
+
+      for (const match of line.matchAll(FeishuChannel._MD_LINK_RE)) {
+        const before = line.slice(lastEnd, match.index ?? lastEnd);
+        if (before) {
+          elements.push({ tag: 'text', text: before });
+        }
+        elements.push({
+          tag: 'a',
+          text: match[1] ?? '',
+          href: match[2] ?? '',
+        });
+        lastEnd = (match.index ?? 0) + (match[0]?.length ?? 0);
+      }
+
+      const remaining = line.slice(lastEnd);
+      if (remaining) {
+        elements.push({ tag: 'text', text: remaining });
+      }
+
+      if (elements.length === 0) {
+        elements.push({ tag: 'text', text: '' });
+      }
+
+      paragraphs.push(elements);
+    }
+
+    return JSON.stringify(
+      {
+        zh_cn: {
+          content: paragraphs,
+        },
+      },
+      null,
+      0,
+    );
+  }
+
+  /**
+   * 将 markdown 文本切分成 Feishu card 元素。
+   *
+   * 说明：
+   * 1. 表格单独转换为 table 元素。
+   * 2. 其他内容交给 `_splitHeadings()`，保持标题和代码块语义。
+   */
+  private _buildCardElements(content: string): Array<Record<string, unknown>> {
+    const elements: Array<Record<string, unknown>> = [];
+    let lastEnd = 0;
+    FeishuChannel._TABLE_RE.lastIndex = 0;
+
+    for (const match of content.matchAll(FeishuChannel._TABLE_RE)) {
+      const tableText = match[1] ?? '';
+      const matchIndex = match.index ?? 0;
+      const before = content.slice(lastEnd, matchIndex);
+      if (before.trim()) {
+        elements.push(...this._splitHeadings(before));
+      }
+
+      const table = FeishuChannel._parseMdTable(tableText);
+      elements.push(table ?? { tag: 'markdown', content: tableText });
+      lastEnd = matchIndex + tableText.length;
+    }
+
+    const remaining = content.slice(lastEnd);
+    if (remaining.trim()) {
+      elements.push(...this._splitHeadings(remaining));
+    }
+
+    return elements.length > 0 ? elements : [{ tag: 'markdown', content }];
+  }
+
+  /**
+   * 将 markdown 表格转换为 Feishu table 元素。
+   */
+  static _parseMdTable(tableText: string): Record<string, unknown> | null {
+    const lines = tableText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+    if (lines.length < 3) {
+      return null;
+    }
+    if (!/^[:|\-\s]+$/.test(lines[1] ?? '')) {
+      return null;
+    }
+
+    const split = (line: string): string[] =>
+      line
+        .trim()
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.trim());
+
+    const headers = split(lines[0] ?? '').map((cell) => FeishuChannel._stripMdFormatting(cell));
+    const rows = lines.slice(2).map((line) => split(line).map((cell) => FeishuChannel._stripMdFormatting(cell)));
+    const columns = headers.map((header, index) => ({
+      tag: 'column',
+      name: `c${index}`,
+      display_name: header,
+      width: 'auto',
+    }));
+
+    return {
+      tag: 'table',
+      columns,
+      rows: rows.map((row) => Object.fromEntries(row.map((cell, index) => [`c${index}`, cell]))),
+      page_size: rows.length,
+    };
+  }
+
+  /**
+   * 将标题与正文拆成适合 Feishu 渲染的元素。
+   */
+  public _splitHeadings(content: string): Array<Record<string, unknown>> {
+    const elements: Array<Record<string, unknown>> = [];
+    const blocks = content.split(FeishuChannel._CODE_BLOCK_RE);
+
+    for (const block of blocks) {
+      if (!block) {
+        continue;
+      }
+      if (block.startsWith('```')) {
+        elements.push({
+          tag: 'markdown',
+          content: block,
+        });
+        continue;
+      }
+
+      const lines = block.split('\n');
+      const buffer: string[] = [];
+
+      const flushBuffer = () => {
+        const text = buffer.join('\n').trim();
+        buffer.length = 0;
+        if (!text) {
+          return;
+        }
+
+        const table = FeishuChannel._parseMdTable(text);
+        if (table) {
+          elements.push(table);
+          return;
+        }
+
+        elements.push({
+          tag: 'markdown',
+          content: text,
+        });
+      };
+
+      for (const line of lines) {
+        const headingMatch = line.match(/^#{1,6}\s+(.+)$/);
+        if (!headingMatch) {
+          buffer.push(line);
+          continue;
+        }
+
+        flushBuffer();
+        const text = FeishuChannel._stripMdFormatting(headingMatch[1]?.trim() ?? '');
+        elements.push({
+          tag: 'div',
+          text: {
+            tag: 'lark_md',
+            content: text ? `**${text}**` : '',
+          },
+        });
+      }
+
+      flushBuffer();
+    }
+
+    return elements;
+  }
+
+  /**
+   * 通过 Feishu OpenAPI 创建普通消息。
+   */
+  private async createMessage(
+    tenantToken: string,
+    receiveIdType: 'chat_id' | 'open_id',
+    receiveId: string,
+    msgType: string,
+    content: string,
+  ): Promise<boolean> {
+    const result = await postJson({
+      url: `https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=${receiveIdType}`,
+      headers: {
+        authorization: `Bearer ${tenantToken}`,
+      },
+      body: {
+        receive_id: receiveId,
+        msg_type: msgType,
+        content,
+      },
+    });
+
+    const code =
+      typeof result.body === 'object' && result.body !== null
+        ? Number((result.body as { code?: unknown }).code ?? -1)
+        : -1;
+    return result.ok && code === 0;
+  }
+
+  /**
+   * 通过 Feishu OpenAPI 回复指定消息。
+   */
+  private async replyMessage(parentMessageId: string, tenantToken: string, msgType: string, content: string): Promise<boolean> {
+    const result = await postJson({
+      url: `https://open.feishu.cn/open-apis/im/v1/messages/${encodeURIComponent(parentMessageId)}/reply`,
+      headers: {
+        authorization: `Bearer ${tenantToken}`,
+      },
+      body: {
+        msg_type: msgType,
+        content,
+      },
+    });
+
+    const code =
+      typeof result.body === 'object' && result.body !== null
+        ? Number((result.body as { code?: unknown }).code ?? -1)
+        : -1;
+    return result.ok && code === 0;
+  }
+
+  /**
+   * 上传图片并返回 Feishu image_key。
+   */
+  private async uploadImage(filePath: string, tenantToken: string): Promise<string | null> {
+    if (!(await pathExists(filePath))) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_file_missing',
+        detail: `path=${filePath}`,
+      });
+      return null;
+    }
+
+    try {
+      const data = await readFile(filePath);
+      const form = new FormData();
+      form.append('image_type', 'message');
+      form.append('image', new File([data], path.basename(filePath)));
+
+      const response = await fetch('https://open.feishu.cn/open-apis/im/v1/images', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${tenantToken}`,
+        },
+        body: form,
+      });
+
+      const payload = (await response.json().catch(() => null)) as { code?: unknown; data?: { image_key?: unknown } } | null;
+      if (response.ok && payload && Number(payload.code ?? -1) === 0 && typeof payload.data?.image_key === 'string') {
+        return payload.data.image_key;
+      }
+
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_upload_failed',
+        detail: `type=image path=${filePath}`,
+      });
+      return null;
+    } catch (error) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_upload_failed',
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        detail: `type=image path=${filePath}`,
+      });
+      return null;
+    }
+  }
+
+  /**
+   * 上传普通文件并返回 Feishu file_key。
+   */
+  private async uploadFile(filePath: string, tenantToken: string): Promise<string | null> {
+    if (!(await pathExists(filePath))) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_file_missing',
+        detail: `path=${filePath}`,
+      });
+      return null;
+    }
+
+    try {
+      const data = await readFile(filePath);
+      const fileExt = path.extname(filePath).toLowerCase();
+      const fileType = FeishuChannel._FILE_TYPE_MAP.get(fileExt) ?? 'stream';
+      const form = new FormData();
+      form.append('file_type', fileType);
+      form.append('file_name', path.basename(filePath));
+      form.append('file', new File([data], path.basename(filePath)));
+
+      const response = await fetch('https://open.feishu.cn/open-apis/im/v1/files', {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${tenantToken}`,
+        },
+        body: form,
+      });
+
+      const payload = (await response.json().catch(() => null)) as { code?: unknown; data?: { file_key?: unknown } } | null;
+      if (response.ok && payload && Number(payload.code ?? -1) === 0 && typeof payload.data?.file_key === 'string') {
+        return payload.data.file_key;
+      }
+
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_upload_failed',
+        detail: `type=file path=${filePath}`,
+      });
+      return null;
+    } catch (error) {
+      logWarn({
+        module: 'channels.feishu',
+        action: 'media_upload_failed',
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        detail: `type=file path=${filePath}`,
+      });
+      return null;
+    }
   }
 
   /**
@@ -319,49 +751,98 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
         : typeof message.metadata.message_id === 'string'
           ? message.metadata.message_id
           : '';
-    let result;
-    if (message.metadata._tool_hint === true && message.content.trim()) {
-      result = await this.sendToolHintCard(tenantToken, receiveIdType, message.chatId, message.content.trim());
-    } else if (
-      this.config.replyToMessage &&
-      message.metadata._progress !== true &&
-      replyMessageId.trim()
-    ) {
-      result = await postJson({
-        url: `https://open.feishu.cn/open-apis/im/v1/messages/${encodeURIComponent(replyMessageId)}/reply`,
-        headers: {
-          authorization: `Bearer ${tenantToken}`,
-        },
-        body: {
-          msg_type: 'text',
-          content: JSON.stringify({ text: message.content }),
-        },
-      });
-    } else {
-      result = await postJson({
-        url: `https://open.feishu.cn/open-apis/im/v1/messages?receive_id_type=${receiveIdType}`,
-        headers: {
-          authorization: `Bearer ${tenantToken}`,
-        },
-        body: {
-          receive_id: message.chatId,
-          msg_type: 'text',
-          content: JSON.stringify({ text: message.content }),
-        },
-      });
-    }
+    const content = message.content.trim();
+    const media = message.media ?? [];
 
-    const code =
-      typeof result.body === 'object' && result.body !== null
-        ? Number((result.body as { code?: unknown }).code ?? -1)
-        : -1;
-    if (result.ok && code === 0) {
+    if (message.metadata._tool_hint === true && content) {
+      await this.sendToolHintCard(tenantToken, receiveIdType, message.chatId, content);
       this.recordSentMessage(message);
       logInfo({
         module: 'channels.feishu',
         action: 'send_message',
         chatId: message.chatId,
-        detail: 'transport=feishu_openapi',
+        detail: 'transport=feishu_openapi format=interactive_tool_hint',
+      });
+      return;
+    }
+
+    let firstSend = true;
+    let anySend = false;
+    let allOk = true;
+
+    const doSend = async (msgType: string, bodyContent: string): Promise<void> => {
+      if (firstSend && this.config.replyToMessage && message.metadata._progress !== true && replyMessageId.trim()) {
+        firstSend = false;
+        const replied = await this.replyMessage(replyMessageId.trim(), tenantToken, msgType, bodyContent);
+        if (replied) {
+          anySend = true;
+          return;
+        }
+      }
+
+      firstSend = false;
+      const ok = await this.createMessage(tenantToken, receiveIdType, message.chatId, msgType, bodyContent);
+      anySend = anySend || ok;
+      allOk = allOk && ok;
+    };
+
+    for (const mediaPath of media) {
+      const ext = path.extname(mediaPath).toLowerCase();
+      if (FeishuChannel._IMAGE_EXTS.has(ext)) {
+        const key = await this.uploadImage(mediaPath, tenantToken);
+        if (key) {
+          await doSend('image', JSON.stringify({ image_key: key }));
+        } else {
+          allOk = false;
+        }
+        continue;
+      }
+
+      const key = await this.uploadFile(mediaPath, tenantToken);
+      if (!key) {
+        allOk = false;
+        continue;
+      }
+
+      let msgType: 'audio' | 'video' | 'file' = 'file';
+      if (FeishuChannel._AUDIO_EXTS.has(ext)) {
+        msgType = 'audio';
+      } else if (FeishuChannel._VIDEO_EXTS.has(ext)) {
+        msgType = 'video';
+      }
+      await doSend(msgType, JSON.stringify({ file_key: key }));
+    }
+
+    if (content) {
+      const format = FeishuChannel._detectMsgFormat(content);
+      if (format === 'text') {
+        await doSend('text', JSON.stringify({ text: content }));
+      } else if (format === 'post') {
+        await doSend('post', FeishuChannel._markdownToPost(content));
+      } else {
+        for (const chunk of _splitElementsByTableLimit(this._buildCardElements(content))) {
+          await doSend(
+            'interactive',
+            JSON.stringify(
+              {
+                config: { wide_screen_mode: true },
+                elements: chunk,
+              },
+              null,
+              0,
+            ),
+          );
+        }
+      }
+    }
+
+    if (anySend) {
+      this.recordSentMessage(message);
+      logInfo({
+        module: 'channels.feishu',
+        action: 'send_message',
+        chatId: message.chatId,
+        detail: `transport=feishu_openapi format=${content ? FeishuChannel._detectMsgFormat(content) : 'media_only'} media=${media.length}`,
       });
       return;
     }
@@ -371,7 +852,7 @@ export class FeishuChannel extends BaseChannelAdapter<FeishuChannelConfig> {
       module: 'channels.feishu',
       action: 'send_fallback_recorded',
       chatId: message.chatId,
-      detail: `reason=delivery_failed status=${result.status} code=${code}`,
+      detail: `reason=delivery_failed allOk=${allOk}`,
     });
   }
 

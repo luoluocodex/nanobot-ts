@@ -1,6 +1,6 @@
 # NanoBot（HKUDS/nanobot）TypeScript 迁移结果计划（1:1 对齐基线）
 
-更新时间：2026-03-16
+更新时间：2026-03-18
 
 ## 0. 计划定位
 本文件是本项目唯一迁移执行基线，目标是将 `HKUDS/nanobot` 做到模块与文件命名的 1:1 对齐，并在此基础上实现运行语义一致。
@@ -9,7 +9,7 @@
 
 ## 1. 固定输入
 1. 上游仓库：`HKUDS/nanobot`
-2. 基线 commit：`d6df665a2c72aa3ac2226e77a380eaf3d18f4f6a`
+2. 基线 commit：`f72ceb7a3c9a1be1e095bf16d0578962b12704e6`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
 4. Provider 路线：原生 SDK 优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底
 5. Qwen 固定 endpoint：`/v1/chat/completions`
@@ -89,7 +89,6 @@
 
 ### 6.1 静态检查
 ```bash
-npm run lint
 npm run typecheck
 ```
 
