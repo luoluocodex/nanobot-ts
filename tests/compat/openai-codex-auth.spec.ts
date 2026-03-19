@@ -8,7 +8,7 @@ import {
   OpenAICodexFileTokenStorage,
   getOpenAICodexToken,
   resolveOpenAICodexTokenPath,
-} from '../../src/providers/index.js';
+} from '../../src/providers/openai-codex-auth.js';
 
 function createJwt(accountId: string): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');

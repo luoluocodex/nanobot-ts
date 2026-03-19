@@ -5,7 +5,7 @@
 ## 当前基线
 
 - 上游仓库：`HKUDS/nanobot`
-- 当前基线 commit：`f72ceb7a3c9a1be1e095bf16d0578962b12704e6`
+- 当前基线 commit：`214bf66a2939ff6315b78c63559514a2a56a2170`
 - 治理文件：
   - `Nanobot_TS_Migration_Plan.md`
   - `migration/baseline.json`

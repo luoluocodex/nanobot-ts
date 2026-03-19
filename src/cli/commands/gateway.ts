@@ -7,7 +7,9 @@ import { loadConfig } from '../../config/loader.js';
 import { CronService, CronStoreRepository, toCronOutbound } from '../../cron/index.js';
 import { GatewayServer } from '../../gateway/index.js';
 import { HeartbeatService } from '../../heartbeat/index.js';
-import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../../providers/index.js';
+import { LiteLLMProvider } from '../../providers/litellm-provider.js';
+import { ProviderFactory } from '../../providers/provider-factory.js';
+import { ProviderRegistry } from '../../providers/registry.js';
 import { SessionManager } from '../../session/index.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 

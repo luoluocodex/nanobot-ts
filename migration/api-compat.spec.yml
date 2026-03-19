@@ -1,7 +1,7 @@
 version: 1
 source_of_truth:
   upstream_repo: "HKUDS/nanobot"
-  baseline_ref: "f72ceb7a3c9a1be1e095bf16d0578962b12704e6"
+  baseline_ref: "214bf66a2939ff6315b78c63559514a2a56a2170"
 
 compatibility:
   strict_mode: true

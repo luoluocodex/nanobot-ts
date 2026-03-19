@@ -1,6 +1,6 @@
 version: 2
-baseline_ref: f72ceb7a3c9a1be1e095bf16d0578962b12704e6
-updated_at: 2026-03-18
+baseline_ref: 214bf66a2939ff6315b78c63559514a2a56a2170
+updated_at: 2026-03-19
 policy:
   objective: "upstream file-level 1:1 mapping first, then semantic parity"
   allowed_diff_types:
@@ -157,7 +157,8 @@ scopes:
         ts:
           - "src/providers/index.ts"
         state: done
-        diff_type: python_package_marker
+        diff_type: runtime_wrapper
+        note: "Package entry stays lightweight to mirror upstream lazy imports; heavy provider classes/adapters are imported from concrete TS modules because ESM cannot emulate Python `__getattr__` lazy class exports synchronously"
 
   - scope: bus
     upstream_root: "nanobot/bus/"
@@ -331,6 +332,7 @@ scopes:
           - "src/channels/telegram.ts"
         state: done
         diff_type: rename
+        note: "Telegram channel now covers outbound local-file/remote-URL media send semantics, reply/thread propagation, and remote media URL security validation"
       - upstream: "nanobot/channels/discord.py"
         ts:
           - "src/channels/discord.ts"
@@ -762,7 +764,13 @@ scopes:
           - "tests/compat/telegram-channel.spec.ts"
         state: done
         diff_type: rename
-        note: "Telegram request-layer proxy, topic/progress/reply semantics and groupPolicy mention gating are covered in dedicated Vitest parity cases"
+        note: "Telegram request-layer proxy, topic/progress/reply semantics, remote media URL validation/fallback, and groupPolicy mention gating are covered in dedicated Vitest parity cases"
+      - upstream: "tests/test_cron_tool_list.py"
+        ts:
+          - "tests/compat/cron-tool-list.spec.ts"
+        state: done
+        diff_type: rename
+        note: "Cron tool timing/state formatting and list summary output are mapped to dedicated Vitest parity cases"
       - upstream: "tests/test_context_prompt_cache.py"
         ts:
           - "tests/compat/context-memory.spec.ts"
@@ -847,6 +855,12 @@ scopes:
         state: done
         diff_type: rename
         note: "Transient provider retry semantics plus provider-owned generation default/override behavior are covered in provider and agent-loop Vitest cases"
+      - upstream: "tests/test_providers_init.py"
+        ts:
+          - "tests/compat/providers-init.spec.ts"
+        state: done
+        diff_type: runtime_wrapper
+        note: "Provider package-entry lightweight import behavior is mapped to a TS package-entry test plus direct concrete-module import coverage"
       - upstream: "tests/test_skill_creator_scripts.py"
         ts:
           - "src/skills/skill-creator/scripts/init_skill.py"

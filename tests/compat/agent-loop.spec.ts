@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { AgentLoop } from '../../src/agent/index.js';
 import { createDefaultConfig } from '../../src/config/schema.js';
 import { CronStoreRepository } from '../../src/cron/store.js';
-import { ProviderFactory } from '../../src/providers/index.js';
+import { ProviderFactory } from '../../src/providers/provider-factory.js';
 import { SessionManager } from '../../src/session/index.js';
 
 const tempDirs: string[] = [];

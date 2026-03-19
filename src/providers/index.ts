@@ -1,13 +1,11 @@
+/**
+ * Provider 包入口。
+ *
+ * 说明：
+ * 1. 对齐上游 `nanobot.providers.__init__` 的“轻量入口”语义，避免导入包入口时提前拉起所有重型后端实现。
+ * 2. `LiteLLMProvider`、`ProviderFactory` 和各 adapter 需要从各自文件直接导入，这是 TS ESM 对 Python `__getattr__` 懒加载语义的必要运行时差异。
+ */
 export { OpenAICompatClient } from './openai-compat-client.js';
-export { LiteLLMProvider } from './litellm-provider.js';
-export { ProviderFactory } from './provider-factory.js';
-export { AzureOpenAIAdapter } from './adapters/azure-openai-adapter.js';
-export { OpenAICodexAdapter } from './adapters/openai-codex-adapter.js';
-export { OpenAICompatAdapter } from './adapters/openai-compat-adapter.js';
-export { OpenRouterAdapter } from './adapters/openrouter-adapter.js';
-export { AnthropicAdapter } from './adapters/anthropic-adapter.js';
-export { GeminiVertexAdapter } from './adapters/gemini-vertex-adapter.js';
-export { VolcengineAdapter } from './adapters/volcengine-adapter.js';
 export {
   OpenAICodexFileTokenStorage,
   getOpenAICodexToken,
@@ -18,16 +16,9 @@ export {
 export { GroqTranscriptionProvider } from './transcription.js';
 export { ProviderRegistry, resolveProvider } from './registry.js';
 export type {
-  OpenAICodexLoginOptions,
-  OpenAICodexToken,
-  OpenAICodexTokenStorage,
-} from './openai-codex-auth.js';
-export type {
   GenerationSettings,
-  ProviderConfigEntry,
-  ProviderSpec,
-  ResolvedProvider,
-  ProviderKind,
+  LLMChatParams,
+  LLMProviderAdapter,
   OpenAICompatMessage,
   OpenAICompatTool,
   OpenAICompatToolCall,
@@ -35,7 +26,14 @@ export type {
   OpenAICompatChatResult,
   OpenAICompatStreamChunk,
   NormalizedToolCall,
-  LLMChatParams,
-  LLMProviderAdapter,
+  ProviderConfigEntry,
+  ProviderKind,
+  ProviderSpec,
+  ResolvedProvider,
 } from './types.js';
+export type {
+  OpenAICodexLoginOptions,
+  OpenAICodexToken,
+  OpenAICodexTokenStorage,
+} from './openai-codex-auth.js';
 export type { GroqTranscriptionProviderOptions } from './transcription.js';

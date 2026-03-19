@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 
 import { loadConfig } from '../../config/loader.js';
-import { resolveProvider } from '../../providers/index.js';
+import { resolveProvider } from '../../providers/registry.js';
 import { pathExists } from '../../utils/fs.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 

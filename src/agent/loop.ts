@@ -4,8 +4,11 @@ import { spawn } from 'node:child_process';
 import { ensureDir } from '../utils/fs.js';
 import { buildAssistantMessage, parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
-import { LiteLLMProvider, ProviderFactory, ProviderRegistry, type GenerationSettings } from '../providers/index.js';
+import { LiteLLMProvider } from '../providers/litellm-provider.js';
+import { ProviderFactory } from '../providers/provider-factory.js';
+import { ProviderRegistry } from '../providers/registry.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
+import type { GenerationSettings } from '../providers/types.js';
 import { SessionManager } from '../session/index.js';
 import { CronStoreRepository } from '../cron/store.js';
 import {

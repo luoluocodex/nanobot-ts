@@ -1,16 +1,14 @@
 import { describe, expect, test, vi } from 'vitest';
 
+import { AnthropicAdapter } from '../../src/providers/adapters/anthropic-adapter.js';
+import { AzureOpenAIAdapter } from '../../src/providers/adapters/azure-openai-adapter.js';
+import { GeminiVertexAdapter } from '../../src/providers/adapters/gemini-vertex-adapter.js';
+import { OpenAICodexAdapter } from '../../src/providers/adapters/openai-codex-adapter.js';
+import { OpenAICompatAdapter } from '../../src/providers/adapters/openai-compat-adapter.js';
+import { OpenRouterAdapter } from '../../src/providers/adapters/openrouter-adapter.js';
+import { VolcengineAdapter } from '../../src/providers/adapters/volcengine-adapter.js';
 import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
-import {
-  AnthropicAdapter,
-  OpenAICodexAdapter,
-  AzureOpenAIAdapter,
-  GeminiVertexAdapter,
-  OpenAICompatAdapter,
-  OpenRouterAdapter,
-  ProviderFactory,
-  VolcengineAdapter,
-} from '../../src/providers/index.js';
+import { ProviderFactory } from '../../src/providers/provider-factory.js';
 import type { ResolvedProvider } from '../../src/providers/types.js';
 
 /**

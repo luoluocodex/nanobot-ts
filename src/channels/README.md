@@ -9,7 +9,7 @@
 - 通过 `ChannelManager` 统一处理入站、allowFrom 校验、sessionKey 构建、出站分发。
 - allowFrom 安全语义：deny-by-default（空列表拒绝），`["*"]` 才表示全量放行。
 - 提供 `startAll()/stopAll()` 运行态生命周期，统一管理长连接/轮询任务启停。
-- Telegram：HTTP 发送 + long polling 入站 + 请求层 proxy + 媒体下载 + 语音转写（可选 Groq）+ `groupPolicy` 群聊 mention/reply gating + forum topic thread 透传。
+- Telegram：HTTP 发送 + long polling 入站 + 请求层 proxy + 出站本地文件/远程 URL 媒体发送 + 远程媒体 URL SSRF 校验 + 媒体下载 + 语音转写（可选 Groq）+ `groupPolicy` 群聊 mention/reply gating + forum topic thread 透传。
 - Discord：REST 发送 + Gateway 入站 + 附件下载 + 音频转写（可选 Groq）+ `groupPolicy` 群聊 mention/open 策略。
 - Feishu：OpenAPI 发送 + 官方 Node SDK `WSClient` 长连接入站，补齐 post 富文本提取、card table 分片 helper、markdown text/post/interactive 分流、媒体上传、`replyToMessage` 回复 API、reply context 注入与 `_tool_hint` interactive card。
 - WhatsApp：bridge WebSocket 入站/出站双向链路。

@@ -5,7 +5,10 @@ import path from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 
 import { createDefaultConfig } from '../../src/config/schema.js';
-import { GroqTranscriptionProvider, LiteLLMProvider, OpenAICompatClient, ProviderRegistry } from '../../src/providers/index.js';
+import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
+import { OpenAICompatClient } from '../../src/providers/openai-compat-client.js';
+import { ProviderRegistry } from '../../src/providers/registry.js';
+import { GroqTranscriptionProvider } from '../../src/providers/transcription.js';
 
 describe('provider registry compatibility', () => {
   test('detects openrouter by api key prefix and marks native kind', () => {

@@ -7,6 +7,7 @@
 - 统一定义工具协议（definition/execute/result/error）。
 - 提供 `ToolRegistry` 执行分发。
 - 提供默认工具集：`filesystem`、`web_search`、`web_fetch`、`cron`、`shell`、`message`、`spawn`。
+- `cron` 列表结果现在同时保留结构化 `jobs[]` 数据和人类可读 `summary`，并补齐 schedule/state 的可读格式化辅助方法，方便直接对齐上游展示语义。
 - `filesystem` 已补齐分页读取、精确编辑、递归列目录等上游新能力，并允许 `read_file` 只读访问内置技能目录。
 - `web` 能力已按上游拆成 `web_search` 与 `web_fetch`；搜索支持 `brave/tavily/duckduckgo/searxng/jina`，抓取会先做 SSRF 目标校验，再优先走 Jina Reader 并在输出中标记不可信外部内容。
 - `shell` 已补齐相对工作目录、单次超时覆盖与头尾截断输出，并会阻断包含内网/保留地址 URL 的命令。

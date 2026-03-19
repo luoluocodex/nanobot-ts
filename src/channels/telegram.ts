@@ -1,10 +1,16 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
 import type { OutboundMessage } from '../bus/index.js';
+import { validateUrlTarget } from '../security/network.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
 import { postJson, withRequestDispatcher } from './http-client.js';
 import { downloadMediaFile } from './media.js';
 import { transcribeAudio } from './transcription.js';
 import type { ChannelMediaItem, ChannelRuntimeContext, TelegramChannelConfig } from './types.js';
+
+const TELEGRAM_MAX_MESSAGE_LEN = 4000;
 
 interface TelegramUpdate {
   update_id: number;
@@ -152,41 +158,41 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
       return;
     }
 
-    const apiBase = 'https://api.telegram.org';
-    const url = `${apiBase}/bot${token}/sendMessage`;
     const replyToMessageId = this.getNumericMetadata(message.metadata, ['messageId', 'message_id']);
     let messageThreadId = this.getNumericMetadata(message.metadata, ['messageThreadId', 'message_thread_id']);
     if (messageThreadId === null && replyToMessageId !== null) {
       messageThreadId = this.messageThreads.get(this.toMessageThreadCacheKey(message.chatId, replyToMessageId)) ?? null;
     }
-    const body: Record<string, unknown> = {
-      chat_id: message.chatId,
-      text: message.content,
-    };
-    if (messageThreadId !== null) {
-      body.message_thread_id = messageThreadId;
-    }
-    if (this.config.replyToMessage && replyToMessageId !== null) {
-      body.reply_parameters = {
-        message_id: replyToMessageId,
-        allow_sending_without_reply: true,
-      };
-    }
-    const result = await postJson({
-      url,
-      body,
-      proxy: this.config.proxy,
-    });
+    const mediaPaths = (message.media ?? []).filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    let delivered = false;
 
-    const success =
-      result.ok &&
-      typeof result.body === 'object' &&
-      result.body !== null &&
-      'ok' in result.body &&
-      (result.body as { ok?: unknown }).ok === true;
+    for (const mediaPath of mediaPaths) {
+      const sent = await this.sendTelegramMedia({
+        token,
+        chatId: message.chatId,
+        mediaPath,
+        replyToMessageId,
+        messageThreadId,
+      });
+      delivered = delivered || sent;
+    }
 
-    if (success) {
-      this.recordSentMessage(message);
+    if (message.content && message.content !== '[empty message]') {
+      const chunks = this.splitOutboundText(message.content);
+      for (const chunk of chunks) {
+        const sent = await this.sendTelegramText({
+          token,
+          chatId: message.chatId,
+          text: chunk,
+          replyToMessageId,
+          messageThreadId,
+        });
+        delivered = delivered || sent;
+      }
+    }
+
+    this.recordSentMessage(message);
+    if (delivered) {
       logInfo({
         module: 'channels.telegram',
         action: 'send_message',
@@ -196,12 +202,11 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
       return;
     }
 
-    this.recordSentMessage(message);
     logWarn({
       module: 'channels.telegram',
       action: 'send_fallback_recorded',
       chatId: message.chatId,
-      detail: `reason=delivery_failed status=${result.status}`,
+      detail: 'reason=delivery_failed',
     });
   }
 
@@ -591,6 +596,229 @@ export class TelegramChannel extends BaseChannelAdapter<TelegramChannelConfig> {
       }
     }
     return null;
+  }
+
+  /**
+   * 将过长文本按 Telegram 单条消息限制切块。
+   *
+   * 说明：
+   * 1. 这里先按字符长度切分，保持与上游 `split_message()` 的基础语义一致。
+   * 2. 空文本回退成单个空串，避免调用方额外处理边界。
+   */
+  private splitOutboundText(text: string): string[] {
+    if (!text) {
+      return [''];
+    }
+
+    const chunks: string[] = [];
+    for (let offset = 0; offset < text.length; offset += TELEGRAM_MAX_MESSAGE_LEN) {
+      chunks.push(text.slice(offset, offset + TELEGRAM_MAX_MESSAGE_LEN));
+    }
+    return chunks;
+  }
+
+  /**
+   * 判断媒体路径是否为 Telegram 可直接拉取的远程 URL。
+   */
+  private static isRemoteMediaUrl(mediaPath: string): boolean {
+    return mediaPath.startsWith('http://') || mediaPath.startsWith('https://');
+  }
+
+  /**
+   * 根据文件扩展名推断 Telegram 出站媒体类型。
+   */
+  private getOutboundMediaType(mediaPath: string): 'photo' | 'voice' | 'audio' | 'document' {
+    let normalizedPath = mediaPath;
+    if (TelegramChannel.isRemoteMediaUrl(mediaPath)) {
+      try {
+        normalizedPath = new URL(mediaPath).pathname;
+      } catch {
+        normalizedPath = mediaPath;
+      }
+    }
+    const extension = path.extname(normalizedPath).toLowerCase();
+    if (extension === '.jpg' || extension === '.jpeg' || extension === '.png' || extension === '.gif' || extension === '.webp') {
+      return 'photo';
+    }
+    if (extension === '.ogg') {
+      return 'voice';
+    }
+    if (extension === '.mp3' || extension === '.m4a' || extension === '.wav' || extension === '.aac') {
+      return 'audio';
+    }
+    return 'document';
+  }
+
+  /**
+   * 生成 Telegram 文本/媒体请求的回复上下文。
+   */
+  private buildReplyContext(replyToMessageId: number | null, messageThreadId: number | null): {
+    messageThreadId: number | null;
+    replyParameters: Record<string, unknown> | null;
+  } {
+    return {
+      messageThreadId,
+      replyParameters:
+        this.config.replyToMessage && replyToMessageId !== null
+          ? {
+              message_id: replyToMessageId,
+              allow_sending_without_reply: true,
+            }
+          : null,
+    };
+  }
+
+  /**
+   * 发送 Telegram 文本消息。
+   */
+  private async sendTelegramText(options: {
+    token: string;
+    chatId: string;
+    text: string;
+    replyToMessageId: number | null;
+    messageThreadId: number | null;
+  }): Promise<boolean> {
+    const url = `https://api.telegram.org/bot${options.token}/sendMessage`;
+    const replyContext = this.buildReplyContext(options.replyToMessageId, options.messageThreadId);
+    const body: Record<string, unknown> = {
+      chat_id: options.chatId,
+      text: options.text,
+    };
+    if (replyContext.messageThreadId !== null) {
+      body.message_thread_id = replyContext.messageThreadId;
+    }
+    if (replyContext.replyParameters) {
+      body.reply_parameters = replyContext.replyParameters;
+    }
+
+    const result = await postJson({
+      url,
+      body,
+      proxy: this.config.proxy,
+    });
+    return TelegramChannel.isTelegramApiSuccess(result.body);
+  }
+
+  /**
+   * 发送 Telegram 媒体消息，兼容本地文件与远程 URL。
+   */
+  private async sendTelegramMedia(options: {
+    token: string;
+    chatId: string;
+    mediaPath: string;
+    replyToMessageId: number | null;
+    messageThreadId: number | null;
+  }): Promise<boolean> {
+    const mediaType = this.getOutboundMediaType(options.mediaPath);
+    const method = mediaType === 'photo' ? 'sendPhoto' : mediaType === 'voice' ? 'sendVoice' : mediaType === 'audio' ? 'sendAudio' : 'sendDocument';
+    const parameter = mediaType === 'photo' ? 'photo' : mediaType === 'voice' ? 'voice' : mediaType === 'audio' ? 'audio' : 'document';
+    const replyContext = this.buildReplyContext(options.replyToMessageId, options.messageThreadId);
+    const mediaLabel = this.getOutboundMediaLabel(options.mediaPath);
+    const url = `https://api.telegram.org/bot${options.token}/${method}`;
+
+    try {
+      if (TelegramChannel.isRemoteMediaUrl(options.mediaPath)) {
+        const validation = await validateUrlTarget(options.mediaPath);
+        if (!validation.ok) {
+          throw new Error(`unsafe_media_url ${validation.error}`);
+        }
+
+        const body: Record<string, unknown> = {
+          chat_id: options.chatId,
+          [parameter]: options.mediaPath,
+        };
+        if (replyContext.messageThreadId !== null) {
+          body.message_thread_id = replyContext.messageThreadId;
+        }
+        if (replyContext.replyParameters) {
+          body.reply_parameters = replyContext.replyParameters;
+        }
+
+        const result = await postJson({
+          url,
+          body,
+          proxy: this.config.proxy,
+        });
+        if (TelegramChannel.isTelegramApiSuccess(result.body)) {
+          return true;
+        }
+        throw new Error(`telegram_api_error status=${result.status}`);
+      }
+
+      const payload = new FormData();
+      payload.set('chat_id', options.chatId);
+      if (replyContext.messageThreadId !== null) {
+        payload.set('message_thread_id', `${replyContext.messageThreadId}`);
+      }
+      if (replyContext.replyParameters) {
+        payload.set('reply_parameters', JSON.stringify(replyContext.replyParameters));
+      }
+
+      const fileBuffer = await readFile(options.mediaPath);
+      payload.set(parameter, new Blob([fileBuffer]), mediaLabel);
+      const response = await fetch(
+        url,
+        withRequestDispatcher(
+          {
+            method: 'POST',
+            body: payload,
+          },
+          this.config.proxy,
+        ),
+      );
+
+      let parsed: unknown = null;
+      try {
+        parsed = (await response.json()) as unknown;
+      } catch {
+        parsed = null;
+      }
+      if (TelegramChannel.isTelegramApiSuccess(parsed)) {
+        return true;
+      }
+      throw new Error(`telegram_api_error status=${response.status}`);
+    } catch (error) {
+      logWarn({
+        module: 'channels.telegram',
+        action: 'send_media_failed',
+        chatId: options.chatId,
+        errorType: error instanceof Error ? error.name : 'UnknownError',
+        detail: `media=${mediaLabel}`,
+      });
+      await this.sendTelegramText({
+        token: options.token,
+        chatId: options.chatId,
+        text: `[Failed to send: ${mediaLabel}]`,
+        replyToMessageId: options.replyToMessageId,
+        messageThreadId: options.messageThreadId,
+      });
+      return false;
+    }
+  }
+
+  /**
+   * 提取 Telegram 出站媒体展示名，供失败提示复用。
+   */
+  private getOutboundMediaLabel(mediaPath: string): string {
+    if (TelegramChannel.isRemoteMediaUrl(mediaPath)) {
+      try {
+        const url = new URL(mediaPath);
+        const name = path.posix.basename(url.pathname);
+        if (name) {
+          return name;
+        }
+      } catch {
+        // 远程 URL 已在其它路径校验；这里忽略解析失败并回退到普通 basename。
+      }
+    }
+    return path.basename(mediaPath) || 'attachment';
+  }
+
+  /**
+   * 判断 Telegram HTTP API 返回体是否表示成功。
+   */
+  private static isTelegramApiSuccess(body: unknown): boolean {
+    return !!body && typeof body === 'object' && 'ok' in body && (body as { ok?: unknown }).ok === true;
   }
 
   /**

@@ -6,6 +6,7 @@
 ## 核心功能
 - `ProviderRegistry`：按配置和模型解析 provider，包含网关探测、模型匹配、fallback 规则。
 - `ProviderRegistry` 现支持 `agents.defaults.provider` 强制选择语义，以及本地 provider（`vllm` / `ollama`）的无 API Key 解析。
+- `providers/index.ts` 保持轻量包入口，只导出 registry、transcription、OpenAI-compatible client 与 OAuth helper；`LiteLLMProvider`、`ProviderFactory`、各 adapter 需要从具体文件直接导入，以贴近上游最新 lazy package init 语义并避免一次性拉起全部后端实现。
 - `ProviderFactory`：根据解析结果构建具体适配器。
 - `LiteLLMProvider`：统一门面，执行“原生优先 + OpenAI-compatible 兜底”策略，并对瞬态错误执行指数退避重试。
 - `LiteLLMProvider` 现支持可选 LangSmith tracing：当设置 `LANGSMITH_API_KEY` 且未显式关闭 `LANGSMITH_TRACING` 时，会尝试加载 `langsmith` 可选依赖并为真实 LLM 调用加上 traceable 包装；缺失依赖时会自动回退到普通调用。
@@ -28,6 +29,7 @@
 
 ## 关键类与函数
 - `ProviderRegistry`
+- `providers/index.ts`
 - `ProviderFactory`
 - `LiteLLMProvider`
 - `AzureOpenAIAdapter`

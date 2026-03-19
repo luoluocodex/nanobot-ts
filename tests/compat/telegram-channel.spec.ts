@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { InboundMessage } from '../../src/bus/index.js';
 import { TelegramChannel } from '../../src/channels/index.js';
 import type { TelegramChannelConfig } from '../../src/channels/types.js';
+import * as networkSecurity from '../../src/security/network.js';
 
 function makeConfig(overrides: Partial<TelegramChannelConfig> = {}): TelegramChannelConfig {
   return {
@@ -189,6 +190,71 @@ describe('telegram channel compat', () => {
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('send remote media url after security validation', async () => {
+    const channel = new TelegramChannel(makeConfig());
+    const validateSpy = vi.spyOn(networkSecurity, 'validateUrlTarget').mockResolvedValue({
+      ok: true,
+      error: '',
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toContain('/sendPhoto');
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      expect(body.chat_id).toBe('123');
+      expect(body.photo).toBe('https://example.com/cat.jpg');
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 99 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await channel.send({
+        channel: 'telegram',
+        chatId: '123',
+        content: '',
+        media: ['https://example.com/cat.jpg'],
+        metadata: {},
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      validateSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('send blocks unsafe remote media url and falls back to placeholder text', async () => {
+    const channel = new TelegramChannel(makeConfig());
+    const validateSpy = vi.spyOn(networkSecurity, 'validateUrlTarget').mockResolvedValue({
+      ok: false,
+      error: 'Blocked: example.com resolves to private/internal address 127.0.0.1',
+    });
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      expect(String(input)).toContain('/sendMessage');
+      const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+      expect(body.text).toBe('[Failed to send: internal.jpg]');
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 100 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await channel.send({
+        channel: 'telegram',
+        chatId: '123',
+        content: '',
+        media: ['http://example.com/internal.jpg'],
+        metadata: {},
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      validateSpy.mockRestore();
       vi.unstubAllGlobals();
     }
   });

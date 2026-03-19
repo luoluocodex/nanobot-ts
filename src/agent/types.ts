@@ -1,5 +1,7 @@
 import type { NanobotConfig } from '../config/schema.js';
 import type { OutboundMessage } from '../bus/index.js';
+import type { ProviderFactory } from '../providers/provider-factory.js';
+import type { ProviderRegistry } from '../providers/registry.js';
 import type { ResolvedProvider } from '../providers/types.js';
 import type { ToolExecutionResult } from '../tools/index.js';
 import type { McpConnectedServerMap } from '../tools/index.js';
@@ -17,8 +19,8 @@ export interface AgentLoopOptions {
   sessionManager?: import('../session/index.js').SessionManager;
   cronStore?: import('../cron/store.js').CronStoreRepository;
   toolRegistry?: import('../tools/index.js').ToolRegistry;
-  providerRegistry?: import('../providers/index.js').ProviderRegistry;
-  providerFactory?: import('../providers/index.js').ProviderFactory;
+  providerRegistry?: ProviderRegistry;
+  providerFactory?: ProviderFactory;
   fetchImpl?: typeof fetch;
   maxToolIterations?: number;
   publishOutbound?: (message: OutboundMessage) => Promise<void>;
