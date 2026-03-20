@@ -31,8 +31,12 @@ async function runSingleMessage(message: string, sessionKey: string): Promise<vo
     config: loaded.config,
     workspacePath,
   });
-  const result = await agentLoop.processDirect(message, sessionKey);
-  console.log(result.content);
+  try {
+    const result = await agentLoop.processDirect(message, sessionKey);
+    console.log(result.content);
+  } finally {
+    await agentLoop.close();
+  }
 }
 
 /**
@@ -62,6 +66,7 @@ async function runInteractive(sessionKey: string): Promise<void> {
     }
   } finally {
     rl.close();
+    await agentLoop.close();
   }
 }
 

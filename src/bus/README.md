@@ -5,6 +5,7 @@
 
 ## 核心功能
 - 定义标准 `InboundMessage` 与 `OutboundMessage`。
+- `OutboundMessage` 支持可选 `media` 路径数组，供 Matrix 等通道在发送阶段上传附件。
 - 提供 `MessageBus` 处理入站/出站事件订阅与发布。
 - 提供 `toSessionKey()` 统一会话 key 推导。
 

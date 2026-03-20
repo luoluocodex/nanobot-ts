@@ -32,24 +32,55 @@ export function migrateLegacyConfig(input: unknown): { migrated: boolean; value:
   }
 
   const root = structuredClone(input) as Record<string, unknown>;
+  let migrated = false;
   const toolsValue = root.tools;
   if (!isObjectRecord(toolsValue)) {
     return { migrated: false, value: root };
   }
 
   const execValue = toolsValue.exec;
-  if (!isObjectRecord(execValue)) {
-    return { migrated: false, value: root };
+  if (isObjectRecord(execValue)) {
+    const execRestrict = execValue.restrictToWorkspace;
+    if (typeof execRestrict === 'boolean' && toolsValue.restrictToWorkspace === undefined) {
+      toolsValue.restrictToWorkspace = execRestrict;
+      delete execValue.restrictToWorkspace;
+      migrated = true;
+    }
   }
 
-  const execRestrict = execValue.restrictToWorkspace;
-  if (typeof execRestrict === 'boolean' && toolsValue.restrictToWorkspace === undefined) {
-    toolsValue.restrictToWorkspace = execRestrict;
-    delete execValue.restrictToWorkspace;
-    return { migrated: true, value: root };
+  const webValue = toolsValue.web;
+  if (isObjectRecord(webValue)) {
+    if (!isObjectRecord(webValue.search)) {
+      webValue.search = {};
+    }
+    const searchValue = webValue.search as Record<string, unknown>;
+
+    const tavilyApiKey = webValue.tavilyApiKey;
+    if (typeof tavilyApiKey === 'string' && tavilyApiKey.trim().length > 0) {
+      if (searchValue.apiKey === undefined) {
+        searchValue.apiKey = tavilyApiKey;
+      }
+      if (searchValue.provider === undefined) {
+        searchValue.provider = 'tavily';
+      }
+      delete webValue.tavilyApiKey;
+      migrated = true;
+    }
+
+    const searxngBaseUrl = webValue.searxngBaseUrl;
+    if (typeof searxngBaseUrl === 'string' && searxngBaseUrl.trim().length > 0) {
+      if (searchValue.baseUrl === undefined) {
+        searchValue.baseUrl = searxngBaseUrl;
+      }
+      if (searchValue.provider === undefined) {
+        searchValue.provider = 'searxng';
+      }
+      delete webValue.searxngBaseUrl;
+      migrated = true;
+    }
   }
 
-  return { migrated: false, value: root };
+  return { migrated, value: root };
 }
 
 function toCamelCase(input: string): string {

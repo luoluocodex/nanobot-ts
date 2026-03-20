@@ -1,16 +1,14 @@
 import { describe, expect, test, vi } from 'vitest';
 
+import { AnthropicAdapter } from '../../src/providers/adapters/anthropic-adapter.js';
+import { AzureOpenAIAdapter } from '../../src/providers/adapters/azure-openai-adapter.js';
+import { GeminiVertexAdapter } from '../../src/providers/adapters/gemini-vertex-adapter.js';
+import { OpenAICodexAdapter } from '../../src/providers/adapters/openai-codex-adapter.js';
+import { OpenAICompatAdapter } from '../../src/providers/adapters/openai-compat-adapter.js';
+import { OpenRouterAdapter } from '../../src/providers/adapters/openrouter-adapter.js';
+import { VolcengineAdapter } from '../../src/providers/adapters/volcengine-adapter.js';
 import { LiteLLMProvider } from '../../src/providers/litellm-provider.js';
-import {
-  AnthropicAdapter,
-  OpenAICodexAdapter,
-  AzureOpenAIAdapter,
-  GeminiVertexAdapter,
-  OpenAICompatAdapter,
-  OpenRouterAdapter,
-  ProviderFactory,
-  VolcengineAdapter,
-} from '../../src/providers/index.js';
+import { ProviderFactory } from '../../src/providers/provider-factory.js';
 import type { ResolvedProvider } from '../../src/providers/types.js';
 
 /**
@@ -562,5 +560,59 @@ describe('litellm provider fallback', () => {
       reasoning_effort?: string;
     };
     expect(body.reasoning_effort).toBe('high');
+  });
+
+  test('openai-compatible adapter forwards named function tool_choice', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '',
+                tool_calls: [],
+              },
+              finish_reason: 'tool_calls',
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+
+    const adapter = new OpenAICompatAdapter({
+      apiKey: 'test-key',
+      baseURL: 'https://api.example.com/v1',
+      fetchImpl: fetchMock,
+    });
+
+    await adapter.chat({
+      messages: [{ role: 'user', content: 'archive this' }],
+      tools: [
+        {
+          type: 'function',
+          function: {
+            name: 'save_memory',
+            parameters: { type: 'object' },
+          },
+        },
+      ],
+      toolChoice: {
+        type: 'function',
+        function: {
+          name: 'save_memory',
+        },
+      },
+    });
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}')) as {
+      tool_choice?: { type?: string; function?: { name?: string } };
+    };
+    expect(body.tool_choice).toEqual({
+      type: 'function',
+      function: {
+        name: 'save_memory',
+      },
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { logInfo, logWarn } from '../utils/logger.js';
 import type { InboundMessage, OutboundMessage } from '../bus/index.js';
 import { getMediaDir } from '../config/paths.js';
-import type { ChannelConfig, ChannelInboundPayload, ChannelName, ChannelRuntimeContext } from './types.js';
+import type { ChannelConfig, ChannelInboundPayload, ChannelRuntimeContext } from './types.js';
 
 /**
  * 通道适配器基础类：封装 allowFrom、标准化入站和记录出站。
@@ -12,7 +12,7 @@ import type { ChannelConfig, ChannelInboundPayload, ChannelName, ChannelRuntimeC
  * 3. 保持与上游语义对齐：入站必须先归一化再进入 bus。
  */
 export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
-  readonly name: ChannelName;
+  readonly name: string;
   protected readonly config: TConfig;
   private readonly sentMessages: OutboundMessage[] = [];
   private warnedEmptyAllowFrom = false;
@@ -25,9 +25,23 @@ export class BaseChannelAdapter<TConfig extends ChannelConfig = ChannelConfig> {
    * @param name 通道名称（telegram/discord/feishu/...）
    * @param config 通道配置（含启用开关、allowFrom 等）
    */
-  constructor(name: ChannelName, config: TConfig) {
+  constructor(name: string, config: TConfig) {
     this.name = name;
     this.config = config;
+  }
+
+  /**
+   * 返回通道默认配置。
+   *
+   * 说明：
+   * 1. 上游最新基线把默认配置责任下沉到通道类。
+   * 2. TS 侧仍以 schema 为主，但这里保留同名静态入口，供注册表和 onboard 统一调用。
+   */
+  static defaultConfig(): Record<string, unknown> {
+    return {
+      enabled: false,
+      allowFrom: [],
+    };
   }
 
   /**

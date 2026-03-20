@@ -75,4 +75,40 @@ describe('session store compatibility', () => {
     const list = await manager.listSessions();
     expect(list.some((item) => item.key === 'telegram:456')).toBe(true);
   });
+
+  test('getHistory trims orphan tool results after a valid tool turn', async () => {
+    const homeDir = await mkdtemp(path.join(os.tmpdir(), 'nanobot-ts-session-home-'));
+    tempDirs.push(homeDir);
+
+    const manager = new SessionManager(path.join(homeDir, '.nanobot', 'workspace'), { homeDir });
+    const session = await manager.getOrCreate('telegram:789');
+    session.addMessage('user', 'start');
+    session.addMessage('assistant', '', {
+      tool_calls: [
+        {
+          id: 'call_1',
+          type: 'function',
+          function: {
+            name: 'filesystem',
+            arguments: '{"action":"read_file","path":"README.md"}',
+          },
+        },
+      ],
+    });
+    session.addMessage('tool', '{"ok":true}', {
+      tool_call_id: 'call_1',
+      name: 'filesystem',
+    });
+    session.addMessage('tool', '{"ok":false}', {
+      tool_call_id: 'call_orphan',
+      name: 'filesystem',
+    });
+    session.addMessage('user', 'next');
+    session.addMessage('assistant', 'final');
+
+    expect(session.getHistory()).toEqual([
+      { role: 'user', content: 'next' },
+      { role: 'assistant', content: 'final' },
+    ]);
+  });
 });

@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+
 import { ensureDir } from '../utils/fs.js';
 import { buildAssistantMessage, parseSessionKeySafe } from '../utils/helpers.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
-import { LiteLLMProvider, ProviderFactory, ProviderRegistry } from '../providers/index.js';
+import { LiteLLMProvider } from '../providers/litellm-provider.js';
+import { ProviderFactory } from '../providers/provider-factory.js';
+import { ProviderRegistry } from '../providers/registry.js';
 import type { OpenAICompatMessage } from '../providers/types.js';
+import type { GenerationSettings } from '../providers/types.js';
 import { SessionManager } from '../session/index.js';
 import { CronStoreRepository } from '../cron/store.js';
 import {
@@ -13,6 +19,7 @@ import {
 import { SubagentManager, type SubagentCompletion } from './subagent.js';
 import { ContextBuilder, type ConversationHistoryItem } from './context.js';
 import { MemoryConsolidator } from './memory.js';
+import { BUILTIN_SKILLS_DIR } from './skills.js';
 import type { AgentLoopOptions, AgentLoopResult, AgentToolCallTrace } from './types.js';
 
 /**
@@ -37,6 +44,9 @@ export class AgentLoop {
   private readonly subagentManager: SubagentManager;
   private readonly contextBuilder: ContextBuilder;
   private readonly memoryConsolidator: MemoryConsolidator;
+  private processingQueue: Promise<void> = Promise.resolve();
+  private readonly activeTasks = new Map<string, Map<string, AbortController>>();
+  private readonly backgroundTasks = new Set<Promise<void>>();
 
   /**
    * 初始化 AgentLoop。
@@ -54,15 +64,24 @@ export class AgentLoop {
     this.providerRegistry = options.providerRegistry ?? new ProviderRegistry(this.config);
     this.providerFactory = options.providerFactory ?? new ProviderFactory({ fetchImpl: this.fetchImpl });
     this.publishOutbound = options.publishOutbound;
-    this.toolRegistry =
-      options.toolRegistry ??
-      createDefaultToolRegistry({
+    if (options.toolRegistry) {
+      this.toolRegistry = options.toolRegistry;
+    } else {
+      const toolOptions: Parameters<typeof createDefaultToolRegistry>[0] = {
         cronStore: this.cronStore,
         shellTimeoutSec: this.config.tools.exec.timeout,
         shellPathAppend: this.config.tools.exec.pathAppend,
         fetchImpl: this.fetchImpl,
         mcpServers: this.config.tools.mcpServers,
-      });
+        filesystemExtraAllowedDirs: [BUILTIN_SKILLS_DIR],
+        webSearchConfig: this.config.tools.web.search,
+        webProxy: this.config.tools.web.proxy,
+      };
+      if (options.mcpSessions) {
+        toolOptions.mcpSessions = options.mcpSessions;
+      }
+      this.toolRegistry = createDefaultToolRegistry(toolOptions);
+    }
     this.maxToolIterations = options.maxToolIterations ?? this.config.agents.defaults.maxToolIterations;
     this.contextWindowTokens = this.config.agents.defaults.contextWindowTokens;
     if (options.contextBuilder) {
@@ -83,7 +102,12 @@ export class AgentLoop {
       options.subagentManager ??
       new SubagentManager({
         // 子代理在后台执行，完成后统一回流到 handleSubagentCompletion。
-        runTask: async ({ taskId, task }) => {
+        runTask: async ({ taskId, task, abortSignal }) => {
+          if (abortSignal.aborted) {
+            const error = new Error('aborted');
+            error.name = 'AbortError';
+            throw error;
+          }
           const result = await this.processDirect(task, `subagent:${taskId}`);
           return result.content;
         },
@@ -107,6 +131,7 @@ export class AgentLoop {
         },
       providerFactory: this.providerFactory,
     });
+    consolidationProvider.generation = this.buildProviderGeneration();
     this.memoryConsolidator = new MemoryConsolidator({
       workspacePath: this.workspacePath,
       provider: consolidationProvider,
@@ -193,6 +218,7 @@ export class AgentLoop {
         finishReason: 'provider_unavailable',
       });
       await this.sessionManager.save(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return fallback;
     }
 
@@ -202,9 +228,6 @@ export class AgentLoop {
       const response = await provider.chatWithRetry({
         model: resolvedProvider.model,
         messages: await this.buildConversationMessages(session.getHistory(0), sessionKey),
-        maxTokens: this.config.agents.defaults.maxTokens,
-        temperature: this.config.agents.defaults.temperature,
-        reasoningEffort: this.config.agents.defaults.reasoningEffort,
       });
       const content = response.content.trim() || (completion.status === 'ok' ? completion.result : completion.status);
       session.addMessage('assistant', content, {
@@ -214,7 +237,7 @@ export class AgentLoop {
         thinking_blocks: response.thinkingBlocks ?? undefined,
       });
       await this.sessionManager.save(session);
-      await this.memoryConsolidator.maybeConsolidateByTokens(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return content;
     } catch (error) {
       // 模型调用异常时仍返回可读 fallback，避免用户侧“无响应”。
@@ -231,6 +254,7 @@ export class AgentLoop {
         finishReason: 'provider_error',
       });
       await this.sessionManager.save(session);
+      this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
       return fallback;
     }
   }
@@ -285,10 +309,27 @@ export class AgentLoop {
    * 每轮请求按当前解析出的 provider 动态构造，优先原生 SDK，失败回退 OpenAI-compatible。
    */
   private createProvider(resolvedProvider: NonNullable<ReturnType<ProviderRegistry['resolve']>>): LiteLLMProvider {
-    return new LiteLLMProvider({
+    const provider = new LiteLLMProvider({
       resolvedProvider,
       providerFactory: this.providerFactory,
     });
+    provider.generation = this.buildProviderGeneration();
+    return provider;
+  }
+
+  /**
+   * 构造 provider 级默认生成参数。
+   *
+   * 说明：
+   * 1. 对齐上游“generation settings owned by provider”语义。
+   * 2. 这样 loop / memory / system-announce 不再重复透传相同参数。
+   */
+  private buildProviderGeneration(): GenerationSettings {
+    return {
+      temperature: this.config.agents.defaults.temperature,
+      maxTokens: this.config.agents.defaults.maxTokens,
+      reasoningEffort: this.config.agents.defaults.reasoningEffort,
+    };
   }
 
   /**
@@ -324,7 +365,54 @@ export class AgentLoop {
    * 3. 模型给出最终答案或到达最大迭代次数时结束。
    */
   async processDirect(input: string, sessionKey = 'cli:default'): Promise<AgentLoopResult> {
+    if (input.trim().toLowerCase() === '/stop') {
+      return await this.handleStopCommand(sessionKey);
+    }
+    if (input.trim().toLowerCase() === '/restart') {
+      return await this.handleRestartCommand(sessionKey);
+    }
+    if (input.trim().toLowerCase() === '/new') {
+      return await this.handleNewCommand(sessionKey);
+    }
+
+    const taskId = randomUUID().slice(0, 8);
+    const controller = new AbortController();
+    this.registerActiveTask(sessionKey, taskId, controller);
+
+    try {
+      return await this.runSerialized(() => this.processDirectInternal(input, sessionKey, controller.signal));
+    } catch (error) {
+      if (this.isAbortError(error, controller.signal)) {
+        return {
+          content: '',
+          sessionKey,
+          iterations: 0,
+          provider: null,
+          toolCalls: [],
+          finishReason: 'cancelled',
+          suppressOutbound: true,
+        };
+      }
+      throw error;
+    } finally {
+      this.unregisterActiveTask(sessionKey, taskId);
+    }
+  }
+
+  /**
+   * 真正执行一轮 AgentLoop。
+   *
+   * 为什么拆分：
+   * 1. `processDirect()` 现在还承担 stop 命令与取消跟踪职责。
+   * 2. 主体逻辑拆到内部函数后，便于串行锁与取消信号在入口统一处理。
+   */
+  private async processDirectInternal(
+    input: string,
+    sessionKey: string,
+    abortSignal: AbortSignal,
+  ): Promise<AgentLoopResult> {
     await ensureDir(this.workspacePath);
+    this.throwIfAborted(abortSignal);
 
     const { channel, chatId } = parseSessionKeySafe(sessionKey);
     const session = await this.sessionManager.getOrCreate(sessionKey);
@@ -348,6 +436,7 @@ export class AgentLoop {
         finalContent = 'No provider resolved. Please configure providers in ~/.nanobot/config.json.';
         session.addMessage('assistant', finalContent, { finishReason });
         await this.sessionManager.save(session);
+        this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
         return {
           content: finalContent,
           sessionKey,
@@ -370,15 +459,16 @@ export class AgentLoop {
 
       let response;
       try {
+        this.throwIfAborted(abortSignal);
         response = await provider.chatWithRetry({
           model: resolvedProvider.model,
           messages: conversationMessages,
           tools: toolDefinitions,
-          maxTokens: this.config.agents.defaults.maxTokens,
-          temperature: this.config.agents.defaults.temperature,
-          reasoningEffort: this.config.agents.defaults.reasoningEffort,
         });
       } catch (error) {
+        if (this.isAbortError(error, abortSignal)) {
+          throw error;
+        }
         // Provider 请求失败时，错误写入会话，方便后续回溯。
         finishReason = 'provider_error';
         finalContent = `Provider request failed: ${error instanceof Error ? error.message : 'unknown error'}`;
@@ -411,6 +501,7 @@ export class AgentLoop {
         iteration: iterations,
         response,
       });
+      this.throwIfAborted(abortSignal);
 
       if (response.toolCalls.length === 0) {
         // 没有工具调用，说明模型已给出最终答案，循环结束。
@@ -423,7 +514,7 @@ export class AgentLoop {
           thinking_blocks: response.thinkingBlocks ?? undefined,
         });
         await this.sessionManager.save(session);
-        await this.memoryConsolidator.maybeConsolidateByTokens(session);
+        this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
         return {
           content: finalContent,
           sessionKey,
@@ -439,9 +530,11 @@ export class AgentLoop {
         toolCalls: response.toolCalls.map((item) => ({
           id: item.id,
           type: 'function',
+          provider_specific_fields: item.providerSpecificFields,
           function: {
             name: item.name,
             arguments: item.rawArguments,
+            provider_specific_fields: item.functionProviderSpecificFields,
           },
         })),
         reasoningContent: response.reasoningContent ?? null,
@@ -458,21 +551,31 @@ export class AgentLoop {
 
       for (const toolCall of response.toolCalls) {
         // 工具执行统一经过 registry，便于实现权限控制与测试替身。
-        const toolResult = await this.toolRegistry.execute(
-          toolCall.name,
-          toolCall.arguments,
-          {
-            workspacePath: this.workspacePath,
-            sessionKey,
-            channel,
-            chatId,
-            cronStore: this.cronStore,
-            publishMessage: async (request) => {
-              await this.publishToolMessage(request);
+        this.throwIfAborted(abortSignal);
+        let toolResult;
+        try {
+          toolResult = await this.toolRegistry.execute(
+            toolCall.name,
+            toolCall.arguments,
+            {
+              workspacePath: this.workspacePath,
+              sessionKey,
+              channel,
+              chatId,
+              cronStore: this.cronStore,
+              abortSignal,
+              publishMessage: async (request) => {
+                await this.publishToolMessage(request);
+              },
+              spawnTask: async (request) => this.spawnBackgroundTask(request),
             },
-            spawnTask: async (request) => this.spawnBackgroundTask(request),
-          },
-        );
+          );
+        } catch (error) {
+          if (this.isAbortError(error, abortSignal)) {
+            throw error;
+          }
+          throw error;
+        }
 
         toolTraces.push({
           id: toolCall.id,
@@ -540,7 +643,7 @@ export class AgentLoop {
     });
     session.addMessage('assistant', finalContent, { finishReason });
     await this.sessionManager.save(session);
-    await this.memoryConsolidator.maybeConsolidateByTokens(session);
+    this.scheduleBackground(this.memoryConsolidator.maybeConsolidateByTokens(session));
     return {
       content: finalContent,
       sessionKey,
@@ -550,5 +653,212 @@ export class AgentLoop {
       finishReason,
       suppressOutbound: false,
     };
+  }
+
+  /**
+   * 串行执行消息处理，保持与上游 `_dispatch` 的 processing lock 语义一致。
+   */
+  private async runSerialized<T>(operation: () => Promise<T>): Promise<T> {
+    let release: () => void = () => {};
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const previous = this.processingQueue;
+    this.processingQueue = previous.then(() => next);
+    await previous;
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * 登记 session 级活动任务。
+   */
+  private registerActiveTask(sessionKey: string, taskId: string, controller: AbortController): void {
+    const tasks = this.activeTasks.get(sessionKey) ?? new Map<string, AbortController>();
+    tasks.set(taskId, controller);
+    this.activeTasks.set(sessionKey, tasks);
+  }
+
+  /**
+   * 清理 session 级活动任务。
+   */
+  private unregisterActiveTask(sessionKey: string, taskId: string): void {
+    const tasks = this.activeTasks.get(sessionKey);
+    if (!tasks) {
+      return;
+    }
+    tasks.delete(taskId);
+    if (tasks.size === 0) {
+      this.activeTasks.delete(sessionKey);
+    }
+  }
+
+  /**
+   * 处理 `/new` 命令。
+   *
+   * 说明：
+   * 1. 先立即清空当前会话，保证前台反馈没有阻塞。
+   * 2. 旧消息归档放到后台执行，避免归档失败拖慢用户切换。
+   */
+  private async handleNewCommand(sessionKey: string): Promise<AgentLoopResult> {
+    const session = await this.sessionManager.getOrCreate(sessionKey);
+    const snapshot = session.messages.slice(session.lastConsolidated) as Array<Record<string, unknown>>;
+    session.clear();
+    await this.sessionManager.save(session);
+    this.sessionManager.invalidate(sessionKey);
+    if (snapshot.length > 0) {
+      this.scheduleBackground(this.memoryConsolidator.archiveMessages(snapshot));
+    }
+
+    return {
+      content: 'New session started.',
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'new',
+      suppressOutbound: false,
+    };
+  }
+
+  /**
+   * 处理 `/stop` 命令。
+   */
+  private async handleStopCommand(sessionKey: string): Promise<AgentLoopResult> {
+    const controllers = [...(this.activeTasks.get(sessionKey)?.values() ?? [])];
+    let cancelled = 0;
+    for (const controller of controllers) {
+      if (controller.signal.aborted) {
+        continue;
+      }
+      controller.abort();
+      cancelled += 1;
+    }
+    const subCancelled = await this.subagentManager.cancelBySession(sessionKey);
+    const total = cancelled + subCancelled;
+    const content = total > 0 ? `Stopped ${total} task(s).` : 'No active task to stop.';
+    return {
+      content,
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'stop',
+      suppressOutbound: false,
+    };
+  }
+
+  /**
+   * 处理 `/restart` 命令。
+   *
+   * 说明：
+   * 1. 先向当前会话返回确认文本，避免用户误判为“命令无响应”。
+   * 2. 重启时显式复用 Node 入口脚本，避免平台 shim 差异导致无法拉起。
+   * 3. 测试环境不真正重启进程，防止把 vitest 进程直接拉起两份。
+   */
+  private async handleRestartCommand(sessionKey: string): Promise<AgentLoopResult> {
+    if (!process.env.VITEST && process.env.NODE_ENV !== 'test') {
+      setTimeout(() => {
+        const child = spawn(process.execPath, this.buildRestartArgs(), {
+          cwd: process.cwd(),
+          env: process.env,
+          stdio: 'inherit',
+        });
+        child.on('spawn', () => {
+          process.exit(0);
+        });
+        child.on('error', (error) => {
+          logError({
+            module: 'agent.loop',
+            action: 'restart_spawn_failed',
+            sessionId: sessionKey,
+            errorType: error.name,
+            detail: error.message,
+          });
+        });
+      }, 1000);
+    }
+
+    return {
+      content: 'Restarting...',
+      sessionKey,
+      iterations: 0,
+      provider: null,
+      toolCalls: [],
+      finishReason: 'restart',
+      suppressOutbound: false,
+    };
+  }
+
+  /**
+   * 等待后台归档任务完成。
+   *
+   * 说明：
+   * 1. 该方法用于 CLI/gateway 退出前收口后台任务。
+   * 2. 采用循环等待，确保关闭时已经排队的任务全部完成。
+   */
+  async close(): Promise<void> {
+    while (this.backgroundTasks.size > 0) {
+      const tasks = [...this.backgroundTasks];
+      await Promise.allSettled(tasks);
+    }
+  }
+
+  /**
+   * 生成重启当前 CLI 的 Node 参数。
+   *
+   * 为什么不直接复用 `process.argv[0]`：
+   * 需要显式带上已解析的入口脚本，避免不同平台下 shell shim 或 bin wrapper 造成重启失败。
+   */
+  private buildRestartArgs(): string[] {
+    const args = [...process.execArgv];
+    const entryScript = process.argv[1];
+    if (entryScript) {
+      return [...args, entryScript, ...process.argv.slice(2)];
+    }
+    return [...args, ...process.argv.slice(1)];
+  }
+
+  /**
+   * 判断是否为取消异常。
+   */
+  private isAbortError(error: unknown, signal: AbortSignal): boolean {
+    return signal.aborted || (error instanceof Error && error.name === 'AbortError');
+  }
+
+  /**
+   * 追踪后台任务，便于关闭时统一收口。
+   */
+  private scheduleBackground(task: Promise<unknown>): void {
+    let tracked: Promise<void>;
+    tracked = task
+      .catch((error) => {
+        logWarn({
+          module: 'agent.loop',
+          action: 'background_task_failed',
+          errorType: error instanceof Error ? error.name : 'UnknownError',
+          detail: 'memory_consolidation',
+        });
+      })
+      .then(() => undefined)
+      .finally(() => {
+        this.backgroundTasks.delete(tracked);
+      });
+    this.backgroundTasks.add(tracked);
+  }
+
+  /**
+   * 在可中断边界主动检查取消状态。
+   */
+  private throwIfAborted(signal: AbortSignal): void {
+    if (!signal.aborted) {
+      return;
+    }
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    throw error;
   }
 }

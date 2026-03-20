@@ -36,8 +36,12 @@
     "mailparser": "^3.9.3",
     "nodemailer": "^8.0.1",
     "openai": "^6.19.0",
+    "undici": "^7.22.0",
     "ws": "^8.19.0",
     "zod": "^3.24.1"
+  },
+  "optionalDependencies": {
+    "langsmith": "^0.5.10"
   },
   "devDependencies": {
     "@types/mailparser": "^3.4.6",

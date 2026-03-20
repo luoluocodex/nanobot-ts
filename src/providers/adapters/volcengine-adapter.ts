@@ -51,7 +51,7 @@ export class VolcengineAdapter extends BaseProviderAdapter {
           ? this.modelOverrides.temperature
           : (params.temperature ?? 0.7),
       stream: false,
-      tool_choice: params.tools && params.tools.length > 0 ? 'auto' : 'none',
+      tool_choice: params.tools && params.tools.length > 0 ? (params.toolChoice ?? 'auto') : 'none',
     };
     if (params.tools && params.tools.length > 0) {
       payload.tools = params.tools as NonNullable<ChatCompletionCreateParamsNonStreaming['tools']>;

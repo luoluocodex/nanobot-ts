@@ -83,6 +83,7 @@ export interface GatewayOutboundPayload {
   channel: string;
   chatId: string;
   content: string;
+  media?: string[];
   metadata: Record<string, unknown>;
 }
 
@@ -236,10 +237,14 @@ export function toInboundMessage(payload: GatewayInboundPayload): InboundMessage
  * 将内部总线 OutboundMessage 转换为网关 outbound payload。
  */
 export function toGatewayOutboundPayload(message: OutboundMessage): GatewayOutboundPayload {
-  return {
+  const outbound: GatewayOutboundPayload = {
     channel: message.channel,
     chatId: message.chatId,
     content: message.content,
     metadata: message.metadata,
   };
+  if (message.media && message.media.length > 0) {
+    outbound.media = [...message.media];
+  }
+  return outbound;
 }

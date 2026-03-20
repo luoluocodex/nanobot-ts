@@ -66,6 +66,7 @@ const McpServerConfigSchema = z
     url: z.string().default(''),
     headers: z.record(z.string()).default({}),
     toolTimeout: z.number().int().default(30),
+    enabledTools: z.array(z.string()).default(['*']),
   })
   .passthrough();
 
@@ -110,6 +111,7 @@ const NanobotConfigSchema = z
           token: z.string().default(''),
           gatewayUrl: z.string().default('wss://gateway.discord.gg/?v=10&encoding=json'),
           intents: z.number().int().default(37377),
+          groupPolicy: z.enum(['mention', 'open']).default('mention'),
         }).default({}),
         feishu: ChannelBasicSchema.extend({
           appId: z.string().default(''),
@@ -117,6 +119,8 @@ const NanobotConfigSchema = z
           encryptKey: z.string().default(''),
           verificationToken: z.string().default(''),
           reactEmoji: z.string().default('THUMBSUP'),
+          groupPolicy: z.enum(['open', 'mention']).default('mention'),
+          replyToMessage: z.boolean().default(false),
         }).default({}),
         mochat: ChannelBasicSchema.extend({
           baseUrl: z.string().default('https://mochat.io'),
@@ -152,6 +156,7 @@ const NanobotConfigSchema = z
           userTokenReadOnly: z.boolean().default(true),
           replyInThread: z.boolean().default(true),
           reactEmoji: z.string().default('eyes'),
+          doneEmoji: z.string().default('white_check_mark'),
           groupPolicy: z.string().default('mention'),
           groupAllowFrom: z.array(z.string()).default([]),
           dm: SlackDmConfigSchema.default({}),
@@ -159,6 +164,12 @@ const NanobotConfigSchema = z
         qq: ChannelBasicSchema.extend({
           appId: z.string().default(''),
           secret: z.string().default(''),
+          msgFormat: z.enum(['plain', 'markdown']).default('plain'),
+        }).default({}),
+        wecom: ChannelBasicSchema.extend({
+          botId: z.string().default(''),
+          secret: z.string().default(''),
+          welcomeMessage: z.string().default(''),
         }).default({}),
         matrix: MatrixConfigSchema.default({}),
         email: ChannelBasicSchema.extend({
@@ -193,11 +204,15 @@ const NanobotConfigSchema = z
         openai: ProviderConfigSchema.default({}),
         openrouter: ProviderConfigSchema.default({}),
         volcengine: ProviderConfigSchema.default({}),
+        volcengineCodingPlan: ProviderConfigSchema.default({}),
+        byteplus: ProviderConfigSchema.default({}),
+        byteplusCodingPlan: ProviderConfigSchema.default({}),
         deepseek: ProviderConfigSchema.default({}),
         groq: ProviderConfigSchema.default({}),
         zhipu: ProviderConfigSchema.default({}),
         dashscope: ProviderConfigSchema.default({}),
         vllm: ProviderConfigSchema.default({}),
+        ollama: ProviderConfigSchema.default({}),
         gemini: GeminiProviderConfigSchema.default({}),
         moonshot: ProviderConfigSchema.default({}),
         minimax: ProviderConfigSchema.default({}),
@@ -229,7 +244,9 @@ const NanobotConfigSchema = z
             proxy: z.string().nullable().default(null),
             search: z
               .object({
+                provider: z.string().default('brave'),
                 apiKey: z.string().default(''),
+                baseUrl: z.string().default(''),
                 maxResults: z.number().int().default(5),
               })
               .passthrough()

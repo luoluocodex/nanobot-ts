@@ -30,6 +30,7 @@ export interface OutboundMessage {
   channel: string;
   chatId: string;
   content: string;
+  media?: string[];
   replyTo?: string;
   metadata: Record<string, unknown>;
 }

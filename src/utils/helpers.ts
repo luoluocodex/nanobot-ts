@@ -17,9 +17,11 @@ interface AssistantMessageBuildOptions {
   toolCalls?: Array<{
     id: string;
     type: 'function';
+    provider_specific_fields?: Record<string, unknown> | undefined;
     function: {
       name: string;
       arguments: string | Record<string, unknown>;
+      provider_specific_fields?: Record<string, unknown> | undefined;
     };
   }> | undefined;
   reasoningContent?: string | null | undefined;
@@ -111,6 +113,30 @@ export function todayDate(): string {
  */
 export function timestamp(): string {
   return new Date().toISOString();
+}
+
+function pad2(value: number): string {
+  return `${value}`.padStart(2, '0');
+}
+
+/**
+ * 获取带星期与时区的当前时间字符串。
+ *
+ * 目标格式：
+ * `2026-03-15 22:30 (Sunday) (CST)`
+ */
+export function currentTimeStr(date = new Date()): string {
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+  }).format(date);
+  const tzPart =
+    new Intl.DateTimeFormat('en-US', {
+      timeZoneName: 'short',
+    })
+      .formatToParts(date)
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
+
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())} (${weekday}) (${tzPart})`;
 }
 
 /**

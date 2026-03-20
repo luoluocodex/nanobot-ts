@@ -1,4 +1,4 @@
-import type { CronSchedule } from '../../cron/types.js';
+import type { CronJobState, CronSchedule } from '../../cron/types.js';
 import type { AgentTool, ToolExecutionContext, ToolExecutionResult } from '../core/types.js';
 import { createToolError } from '../core/errors.js';
 
@@ -25,6 +25,88 @@ function toSchedule(input: unknown): CronSchedule | null {
  */
 export class CronTool implements AgentTool {
   readonly name = 'cron';
+
+  /**
+   * 将调度定义格式化为更易读的文本。
+   */
+  static formatTiming(schedule: CronSchedule): string {
+    if (schedule.kind === 'cron') {
+      const tz = schedule.tz ? ` (${schedule.tz})` : '';
+      return `cron: ${schedule.expr ?? ''}${tz}`.trim();
+    }
+    if (schedule.kind === 'every' && typeof schedule.everyMs === 'number' && schedule.everyMs > 0) {
+      const everyMs = schedule.everyMs;
+      if (everyMs % 3_600_000 === 0) {
+        return `every ${everyMs / 3_600_000}h`;
+      }
+      if (everyMs % 60_000 === 0) {
+        return `every ${everyMs / 60_000}m`;
+      }
+      if (everyMs % 1000 === 0) {
+        return `every ${everyMs / 1000}s`;
+      }
+      return `every ${everyMs}ms`;
+    }
+    if (schedule.kind === 'at' && typeof schedule.atMs === 'number' && schedule.atMs > 0) {
+      return `at ${new Date(schedule.atMs).toISOString()}`;
+    }
+    return schedule.kind;
+  }
+
+  /**
+   * 上游兼容别名：暴露 `_formatTiming` 供迁移测试直接比对。
+   */
+  static _formatTiming(schedule: CronSchedule): string {
+    return CronTool.formatTiming(schedule);
+  }
+
+  /**
+   * 将任务运行状态格式化为多行说明。
+   */
+  static formatState(state: CronJobState): string[] {
+    const lines: string[] = [];
+    if (typeof state.lastRunAtMs === 'number' && state.lastRunAtMs > 0) {
+      let line = `  Last run: ${new Date(state.lastRunAtMs).toISOString()} - ${state.lastStatus ?? 'unknown'}`;
+      if (state.lastError) {
+        line += ` (${state.lastError})`;
+      }
+      lines.push(line);
+    }
+    if (typeof state.nextRunAtMs === 'number' && state.nextRunAtMs > 0) {
+      lines.push(`  Next run: ${new Date(state.nextRunAtMs).toISOString()}`);
+    }
+    return lines;
+  }
+
+  /**
+   * 上游兼容别名：暴露 `_formatState` 供迁移测试直接比对。
+   */
+  static _formatState(state: CronJobState): string[] {
+    return CronTool.formatState(state);
+  }
+
+  /**
+   * 将任务列表渲染为人类可读摘要。
+   */
+  static buildListSummary(jobs: Array<{ id: string; name: string; schedule: CronSchedule; state: CronJobState }>): string {
+    if (jobs.length === 0) {
+      return 'No scheduled jobs.';
+    }
+
+    const lines = jobs.map((job) => {
+      const parts = [`- ${job.name} (id: ${job.id}, ${CronTool.formatTiming(job.schedule)})`];
+      parts.push(...CronTool.formatState(job.state));
+      return parts.join('\n');
+    });
+    return `Scheduled jobs:\n${lines.join('\n')}`;
+  }
+
+  /**
+   * 上游兼容别名：暴露 `_buildListSummary` 供迁移测试直接比对。
+   */
+  static _buildListSummary(jobs: Array<{ id: string; name: string; schedule: CronSchedule; state: CronJobState }>): string {
+    return CronTool.buildListSummary(jobs);
+  }
 
   /**
    * 返回工具定义。
@@ -72,6 +154,7 @@ export class CronTool implements AgentTool {
         data: {
           count: jobs.length,
           jobs,
+          summary: CronTool.buildListSummary(jobs),
         },
       };
     }

@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+
 import type { OutboundMessage } from '../bus/index.js';
 import { logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
@@ -6,6 +9,13 @@ import type { ChannelRuntimeContext, DingTalkChannelConfig } from './types.js';
 interface DingTalkTokenCache {
   value: string;
   expiresAtMs: number;
+}
+
+interface DingTalkRichTextItem {
+  type?: unknown;
+  text?: unknown;
+  downloadCode?: unknown;
+  fileName?: unknown;
 }
 
 /**
@@ -91,25 +101,13 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       return;
     }
 
-    const response = await fetch('https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-acs-dingtalk-access-token': token,
-      },
-      body: JSON.stringify({
-        robotCode: this.config.clientId,
-        userIds: [message.chatId],
-        msgKey: 'sampleMarkdown',
-        msgParam: JSON.stringify({
-          text: message.content,
-          title: 'Nanobot Reply',
-        }),
-      }),
+    const ok = await this.sendBatchMessage(token, message.chatId, 'sampleMarkdown', {
+      text: message.content,
+      title: 'Nanobot Reply',
     });
 
     this.recordSentMessage(message);
-    if (response.ok) {
+    if (ok) {
       logInfo({
         module: 'channels.dingtalk',
         action: 'send_message',
@@ -123,7 +121,7 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
       module: 'channels.dingtalk',
       action: 'send_fallback_recorded',
       chatId: message.chatId,
-      detail: `reason=delivery_failed status=${response.status}`,
+      detail: 'reason=delivery_failed',
     });
   }
 
@@ -182,20 +180,214 @@ export class DingTalkChannel extends BaseChannelAdapter<DingTalkChannelConfig> {
         }
       }
     }
+    const messageType =
+      typeof data.messageType === 'string'
+        ? data.messageType
+        : typeof data.message_type === 'string'
+          ? data.message_type
+          : '';
+    const downloadedPaths: string[] = [];
+    const senderForPath = senderId;
+
+    if (messageType === 'picture' || messageType === 'image') {
+      const imageContent = data.imageContent;
+      const downloadCode =
+        imageContent && typeof imageContent === 'object' && typeof (imageContent as Record<string, unknown>).downloadCode === 'string'
+          ? ((imageContent as Record<string, unknown>).downloadCode as string)
+          : typeof data.downloadCode === 'string'
+            ? data.downloadCode
+            : '';
+      if (downloadCode) {
+        const savedPath = await this.downloadDingtalkFile(downloadCode, 'image.jpg', senderForPath);
+        if (savedPath) {
+          downloadedPaths.push(savedPath);
+          content = content || '[Image]';
+        }
+      }
+    } else if (messageType === 'file') {
+      const contentRecord = data.content && typeof data.content === 'object' ? (data.content as Record<string, unknown>) : null;
+      const downloadCode =
+        typeof contentRecord?.downloadCode === 'string'
+          ? contentRecord.downloadCode
+          : typeof data.downloadCode === 'string'
+            ? data.downloadCode
+            : '';
+      const fileName =
+        typeof contentRecord?.fileName === 'string'
+          ? contentRecord.fileName
+          : typeof data.fileName === 'string'
+            ? data.fileName
+            : 'file';
+      if (downloadCode) {
+        const savedPath = await this.downloadDingtalkFile(downloadCode, fileName, senderForPath);
+        if (savedPath) {
+          downloadedPaths.push(savedPath);
+          content = content || '[File]';
+        }
+      }
+    } else if (messageType === 'richText') {
+      const richTextContent =
+        data.richTextContent && typeof data.richTextContent === 'object'
+          ? (data.richTextContent as Record<string, unknown>)
+          : null;
+      const richTextList = Array.isArray(richTextContent?.richTextList)
+        ? (richTextContent.richTextList as DingTalkRichTextItem[])
+        : Array.isArray(richTextContent?.rich_text_list)
+          ? (richTextContent.rich_text_list as DingTalkRichTextItem[])
+          : [];
+      for (const item of richTextList) {
+        if (item.type === 'text' && typeof item.text === 'string' && item.text.trim()) {
+          content = content ? `${content} ${item.text.trim()}` : item.text.trim();
+          continue;
+        }
+        const downloadCode = typeof item.downloadCode === 'string' ? item.downloadCode : '';
+        if (!downloadCode) {
+          continue;
+        }
+        const fileName = typeof item.fileName === 'string' && item.fileName.trim() ? item.fileName : 'file';
+        const savedPath = await this.downloadDingtalkFile(downloadCode, fileName, senderForPath);
+        if (savedPath) {
+          downloadedPaths.push(savedPath);
+          content = content || '[File]';
+        }
+      }
+    }
+
+    if (downloadedPaths.length > 0) {
+      const fileList = downloadedPaths.map((item) => `- ${item}`).join('\n');
+      content = `${content}\n\nReceived files:\n${fileList}`.trim();
+    }
+
     if (!content) {
       return;
     }
 
+    const conversationType =
+      typeof data.conversationType === 'string'
+        ? data.conversationType
+        : typeof data.conversation_type === 'string'
+          ? data.conversation_type
+          : '';
+    const conversationId =
+      typeof data.conversationId === 'string'
+        ? data.conversationId
+        : typeof data.conversation_id === 'string'
+          ? data.conversation_id
+          : '';
+    const chatId = conversationType === '2' && conversationId ? `group:${conversationId}` : senderId;
+
     await this.publishInbound({
       senderId,
-      chatId: senderId,
+      chatId,
       content,
       metadata: {
         senderName: typeof data.senderNick === 'string' ? data.senderNick : '',
         messageId: payload.headers?.messageId,
         sessionWebhook: data.sessionWebhook,
+        conversationType,
+        conversationId,
+        platform: 'dingtalk',
       },
     });
+  }
+
+  /**
+   * 下载钉钉文件并保存到实例级媒体目录。
+   */
+  private async downloadDingtalkFile(downloadCode: string, filename: string, senderId: string): Promise<string | null> {
+    const token = await this.resolveAccessToken();
+    if (!token) {
+      return null;
+    }
+
+    try {
+      const exchangeResponse = await fetch('https://api.dingtalk.com/v1.0/robot/messageFiles/download', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-acs-dingtalk-access-token': token,
+        },
+        body: JSON.stringify({
+          downloadCode,
+          robotCode: this.config.clientId,
+        }),
+      });
+      if (!exchangeResponse.ok) {
+        return null;
+      }
+
+      const exchangePayload = (await exchangeResponse.json()) as {
+        downloadUrl?: unknown;
+      };
+      if (typeof exchangePayload.downloadUrl !== 'string' || !exchangePayload.downloadUrl) {
+        return null;
+      }
+
+      const fileResponse = await fetch(exchangePayload.downloadUrl, {
+        method: 'GET',
+        redirect: 'follow',
+      });
+      if (!fileResponse.ok) {
+        return null;
+      }
+
+      const buffer = Buffer.from(await fileResponse.arrayBuffer());
+      const targetDir = path.join(this.getMediaRootDir(), 'dingtalk', senderId);
+      await mkdir(targetDir, { recursive: true });
+      const targetPath = path.join(targetDir, filename);
+      await writeFile(targetPath, buffer);
+      return targetPath;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 发送 DingTalk 批量消息，兼容私聊与群聊两条 API 路由。
+   */
+  private async sendBatchMessage(
+    token: string,
+    chatId: string,
+    msgKey: string,
+    msgParam: Record<string, unknown>,
+  ): Promise<boolean> {
+    const headers = {
+      'content-type': 'application/json',
+      'x-acs-dingtalk-access-token': token,
+    };
+    const isGroup = chatId.startsWith('group:');
+    const url = isGroup
+      ? 'https://api.dingtalk.com/v1.0/robot/groupMessages/send'
+      : 'https://api.dingtalk.com/v1.0/robot/oToMessages/batchSend';
+    const body = isGroup
+      ? {
+          robotCode: this.config.clientId,
+          openConversationId: chatId.slice('group:'.length),
+          msgKey,
+          msgParam: JSON.stringify(msgParam),
+        }
+      : {
+          robotCode: this.config.clientId,
+          userIds: [chatId],
+          msgKey,
+          msgParam: JSON.stringify(msgParam),
+        };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      return false;
+    }
+
+    try {
+      const payload = (await response.json()) as { errcode?: unknown };
+      return payload.errcode === undefined || payload.errcode === 0;
+    } catch {
+      return true;
+    }
   }
 
   /**

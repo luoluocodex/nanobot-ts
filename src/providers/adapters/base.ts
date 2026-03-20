@@ -174,7 +174,7 @@ export abstract class BaseProviderAdapter implements LLMProviderAdapter {
 
     if (toolSet) {
       request.tools = toolSet;
-      request.toolChoice = 'auto';
+      request.toolChoice = this.toSdkToolChoice(params.toolChoice);
     }
 
     const response = await this.generateTextImpl(request as Parameters<GenerateTextImpl>[0]);
@@ -249,6 +249,28 @@ export abstract class BaseProviderAdapter implements LLMProviderAdapter {
       return input as Record<string, unknown>;
     }
     return { value: input };
+  }
+
+  /**
+   * 将统一 `toolChoice` 转成 AI SDK 侧的工具选择结构。
+   *
+   * 说明：
+   * 1. 上游允许显式指定函数名，TS 侧需要映射成 AI SDK 的 `tool` 选择模式。
+   * 2. 未指定时继续保持 `auto`，避免破坏现有 provider 行为。
+   */
+  protected toSdkToolChoice(
+    toolChoice: LLMChatParams['toolChoice'],
+  ): 'auto' | 'none' | { type: 'tool'; toolName: string } {
+    if (!toolChoice || toolChoice === 'auto') {
+      return 'auto';
+    }
+    if (toolChoice === 'none') {
+      return 'none';
+    }
+    return {
+      type: 'tool',
+      toolName: toolChoice.function.name,
+    };
   }
 
   /**

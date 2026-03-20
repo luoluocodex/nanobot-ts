@@ -39,6 +39,7 @@ export interface ToolExecutionContext {
   channel: string;
   chatId: string;
   cronStore: CronStoreRepository;
+  abortSignal?: AbortSignal;
   publishMessage?: (request: ToolMessageRequest) => Promise<void>;
   spawnTask?: (request: SpawnTaskRequest) => Promise<SpawnTaskResult>;
 }

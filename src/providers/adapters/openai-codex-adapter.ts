@@ -138,7 +138,7 @@ export class OpenAICodexAdapter extends BaseProviderAdapter {
         text: { verbosity: 'medium' },
         include: ['reasoning.encrypted_content'],
         prompt_cache_key: buildPromptCacheKey(params.messages),
-        tool_choice: 'auto',
+        tool_choice: params.toolChoice ?? 'auto',
         parallel_tool_calls: true,
       };
 

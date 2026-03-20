@@ -1,27 +1,17 @@
 import { Command } from 'commander';
 
 import { AgentLoop } from '../../agent/index.js';
-import { ChannelManager } from '../../channels/index.js';
-import type { ChannelMediaItem, ChannelName } from '../../channels/types.js';
+import { ChannelManager, discoverChannelNames } from '../../channels/index.js';
+import type { ChannelMediaItem } from '../../channels/types.js';
 import { loadConfig } from '../../config/loader.js';
 import { resolveWorkspacePath } from '../../utils/paths.js';
 
 /**
  * 解析并校验通道名称参数。
  */
-function parseChannelName(name: string): ChannelName | null {
-  if (
-    name === 'telegram' ||
-    name === 'discord' ||
-    name === 'feishu' ||
-    name === 'whatsapp' ||
-    name === 'mochat' ||
-    name === 'dingtalk' ||
-    name === 'slack' ||
-    name === 'qq' ||
-    name === 'matrix' ||
-    name === 'email'
-  ) {
+function parseChannelName(name: string): string | null {
+  const candidates = new Set(discoverChannelNames());
+  if (candidates.has(name)) {
     return name;
   }
   return null;
@@ -32,6 +22,7 @@ function parseChannelName(name: string): ChannelName | null {
  */
 export function registerChannelsCommand(program: Command): void {
   const channels = program.command('channels').description('Channel operations and simulation');
+  const supportedNames = discoverChannelNames().join('|');
 
   channels
     .command('login')
@@ -63,7 +54,7 @@ export function registerChannelsCommand(program: Command): void {
     .description('Simulate one inbound message for a channel and print outbound result')
     .requiredOption(
       '--channel <name>',
-      'Channel name: telegram|discord|feishu|whatsapp|mochat|dingtalk|slack|qq|matrix|email',
+      `Channel name: ${supportedNames}`,
     )
     .requiredOption('--from <id>', 'Sender id')
     .requiredOption('--chat <id>', 'Chat id')
@@ -77,7 +68,7 @@ export function registerChannelsCommand(program: Command): void {
 
       const channel = parseChannelName(options.channel);
       if (!channel) {
-        console.log('Unsupported channel. Use telegram|discord|feishu|whatsapp|mochat|dingtalk|slack|qq|matrix|email.');
+        console.log(`Unsupported channel. Use ${supportedNames}.`);
         return;
       }
 

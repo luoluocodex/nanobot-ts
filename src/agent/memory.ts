@@ -58,6 +58,13 @@ const SAVE_MEMORY_TOOL: OpenAICompatTool[] = [
   },
 ];
 
+const TOOL_CHOICE_UNSUPPORTED_MARKERS = [
+  'tool_choice',
+  'toolchoice',
+  'does not support',
+  'should be ["none", "auto"]',
+] as const;
+
 /**
  * 将任意 save_memory 参数归一化为对象。
  */
@@ -81,6 +88,14 @@ function normalizeSaveMemoryArgs(raw: unknown): SaveMemoryArgs | null {
 }
 
 /**
+ * 判断 provider 错误是否由“强制 tool_choice 不被支持”导致。
+ */
+function isToolChoiceUnsupportedError(content: string | null | undefined): boolean {
+  const normalized = (content ?? '').toLowerCase();
+  return TOOL_CHOICE_UNSUPPORTED_MARKERS.some((marker) => normalized.includes(marker));
+}
+
+/**
  * 将任意值收敛为可写入文本文件的字符串。
  */
 function ensureText(value: unknown): string {
@@ -98,10 +113,13 @@ function ensureText(value: unknown): string {
  * 2. 补齐上游 `HISTORY.md` 归档语义，为 token-based consolidation 提供落盘目标。
  */
 export class MemoryStore {
+  private static readonly MAX_FAILURES_BEFORE_RAW_ARCHIVE = 3;
+
   private readonly workspacePath: string;
   private readonly memoryDir: string;
   private readonly memoryFile: string;
   private readonly historyFile: string;
+  private consecutiveFailures = 0;
 
   /**
    * 初始化记忆存储。
@@ -259,6 +277,42 @@ export class MemoryStore {
   }
 
   /**
+   * 生成原始归档使用的本地时间戳。
+   */
+  private formatArchiveTimestamp(date = new Date()): string {
+    const year = date.getFullYear();
+    const month = `${date.getMonth() + 1}`.padStart(2, '0');
+    const day = `${date.getDate()}`.padStart(2, '0');
+    const hours = `${date.getHours()}`.padStart(2, '0');
+    const minutes = `${date.getMinutes()}`.padStart(2, '0');
+    return `${year}-${month}-${day} ${hours}:${minutes}`;
+  }
+
+  /**
+   * 连续失败达到阈值后，直接把原始消息归档到 HISTORY.md。
+   *
+   * 为什么需要兜底：
+   * 1. 某些 provider 会持续返回无效 tool 调用或残缺 payload。
+   * 2. 若一直返回 false，旧对话会永久卡在上下文窗口里，导致会话无法继续收缩。
+   */
+  private async failOrRawArchive(messages: Array<Record<string, unknown>>): Promise<boolean> {
+    this.consecutiveFailures += 1;
+    if (this.consecutiveFailures < MemoryStore.MAX_FAILURES_BEFORE_RAW_ARCHIVE) {
+      return false;
+    }
+
+    const timestamp = this.formatArchiveTimestamp();
+    await this.appendHistory(`[${timestamp}] [RAW] ${messages.length} messages\n${this.formatMessages(messages)}`);
+    this.consecutiveFailures = 0;
+    logWarn({
+      module: 'agent.memory',
+      action: 'consolidation_raw_archive',
+      detail: `messages=${messages.length}`,
+    });
+    return true;
+  }
+
+  /**
    * 将旧消息片段归档进 `MEMORY.md` 与 `HISTORY.md`。
    */
   async consolidate(
@@ -282,7 +336,13 @@ export class MemoryStore {
     ].join('\n');
 
     try {
-      const response = await provider.chatWithRetry({
+      const forcedToolChoice = {
+        type: 'function' as const,
+        function: {
+          name: 'save_memory',
+        },
+      };
+      let response = await provider.chatWithRetry({
         model,
         messages: [
           {
@@ -296,17 +356,43 @@ export class MemoryStore {
           },
         ],
         tools: SAVE_MEMORY_TOOL,
-        maxTokens: 4096,
-        temperature: 0.1,
+        toolChoice: forcedToolChoice,
       });
+
+      // 某些 provider 还不支持“强制调用指定工具”，需要退回 auto 才能继续完成归档。
+      if (response.finishReason === 'error' && isToolChoiceUnsupportedError(response.content)) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_tool_choice_fallback',
+          detail: 'toolChoice=function:save_memory fallback=auto',
+        });
+        response = await provider.chatWithRetry({
+          model,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a memory consolidation agent. Call the save_memory tool with your consolidation of the conversation.',
+            },
+            {
+              role: 'user',
+              content: prompt,
+            },
+          ],
+          tools: SAVE_MEMORY_TOOL,
+          toolChoice: 'auto',
+        });
+      }
 
       const saveMemoryCall = response.toolCalls.find((item) => item.name === 'save_memory');
       if (!saveMemoryCall) {
+        const preview = (response.content ?? '').replace(/\s+/g, ' ').slice(0, 200);
         logWarn({
           module: 'agent.memory',
           action: 'consolidation_missing_tool_call',
+          detail: `finishReason=${response.finishReason ?? 'unknown'} contentLength=${response.content.length} preview=${preview}`,
         });
-        return false;
+        return await this.failOrRawArchive(messages);
       }
 
       const args = normalizeSaveMemoryArgs(saveMemoryCall.arguments);
@@ -315,18 +401,42 @@ export class MemoryStore {
           module: 'agent.memory',
           action: 'consolidation_invalid_args',
         });
-        return false;
+        return await this.failOrRawArchive(messages);
       }
 
-      if (args.history_entry !== undefined) {
-        await this.appendHistory(ensureText(args.history_entry));
+      if (!Object.prototype.hasOwnProperty.call(args, 'history_entry') || !Object.prototype.hasOwnProperty.call(args, 'memory_update')) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_missing_required_fields',
+        });
+        return await this.failOrRawArchive(messages);
       }
-      if (args.memory_update !== undefined) {
-        const updatedMemory = ensureText(args.memory_update);
-        if (updatedMemory !== currentMemory) {
-          await this.writeLongTerm(updatedMemory);
-        }
+
+      if (args.history_entry == null || args.memory_update == null) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_null_required_fields',
+        });
+        return await this.failOrRawArchive(messages);
       }
+
+      const normalizedHistoryEntry = ensureText(args.history_entry).trim();
+      if (!normalizedHistoryEntry) {
+        logWarn({
+          module: 'agent.memory',
+          action: 'consolidation_empty_history_entry',
+        });
+        return await this.failOrRawArchive(messages);
+      }
+
+      await this.appendHistory(normalizedHistoryEntry);
+
+      const updatedMemory = ensureText(args.memory_update);
+      if (updatedMemory !== currentMemory) {
+        await this.writeLongTerm(updatedMemory);
+      }
+
+      this.consecutiveFailures = 0;
 
       logInfo({
         module: 'agent.memory',
@@ -340,7 +450,7 @@ export class MemoryStore {
         action: 'consolidation_failed',
         errorType: error instanceof Error ? error.name : 'UnknownError',
       });
-      return false;
+      return await this.failOrRawArchive(messages);
     }
   }
 }
@@ -354,6 +464,7 @@ export class MemoryStore {
  */
 export class MemoryConsolidator {
   private static readonly MAX_CONSOLIDATION_ROUNDS = 5;
+  private static readonly MAX_ARCHIVE_ATTEMPTS = 3;
 
   private readonly memoryStore: MemoryStore;
   private readonly provider: LiteLLMProvider;
@@ -453,6 +564,23 @@ export class MemoryConsolidator {
   }
 
   /**
+   * 归档指定消息片段，必要时按上游语义重试到原始归档兜底。
+   */
+  async archiveMessages(messages: Array<Record<string, unknown>>): Promise<boolean> {
+    if (messages.length === 0) {
+      return true;
+    }
+
+    for (let attempt = 0; attempt < MemoryConsolidator.MAX_ARCHIVE_ATTEMPTS; attempt += 1) {
+      if (await this.consolidateMessages(messages)) {
+        return true;
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * 归档全部未归档尾部；用于 `/new` 类会话滚动场景。
    */
   async archiveUnconsolidated(session: Session): Promise<boolean> {
@@ -461,7 +589,7 @@ export class MemoryConsolidator {
       if (snapshot.length === 0) {
         return true;
       }
-      const ok = await this.consolidateMessages(snapshot);
+      const ok = await this.archiveMessages(snapshot);
       if (ok) {
         session.lastConsolidated = session.messages.length;
         await this.sessions.save(session);

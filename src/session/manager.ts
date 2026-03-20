@@ -79,12 +79,60 @@ export class Session {
   }
 
   /**
+   * 计算历史消息中第一个合法的 tool 回合起点。
+   *
+   * 为什么要这样做：
+   * 1. 某些 provider 会拒绝“只有 tool 结果、没有对应 assistant tool_calls”的片段。
+   * 2. 只有把不完整回合裁掉，才能保证后续 prompt 可重新送入模型。
+   */
+  static _findLegalStart(messages: SessionMessage[]): number {
+    const declared = new Set<string>();
+    let start = 0;
+
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index]!;
+      if (message.role === 'assistant') {
+        for (const toolCall of (message.tool_calls as Array<Record<string, unknown>> | undefined) ?? []) {
+          if (typeof toolCall.id === 'string' && toolCall.id.trim().length > 0) {
+            declared.add(toolCall.id);
+          }
+        }
+        continue;
+      }
+
+      if (message.role !== 'tool') {
+        continue;
+      }
+
+      const toolCallId = typeof message.tool_call_id === 'string' ? message.tool_call_id : '';
+      if (!toolCallId || declared.has(toolCallId)) {
+        continue;
+      }
+
+      start = index + 1;
+      declared.clear();
+      for (const prev of messages.slice(start, index + 1)) {
+        if (prev.role !== 'assistant') {
+          continue;
+        }
+        for (const toolCall of (prev.tool_calls as Array<Record<string, unknown>> | undefined) ?? []) {
+          if (typeof toolCall.id === 'string' && toolCall.id.trim().length > 0) {
+            declared.add(toolCall.id);
+          }
+        }
+      }
+    }
+
+    return start;
+  }
+
+  /**
    * 获取用于模型上下文的最近历史。
    *
    * @param maxMessages 最大返回条数；传入 `0` 表示返回全部未归档消息
    * @returns 对话所需历史；保留 tool_call 与 reasoning 字段，避免工具回合上下文断裂
    */
-  getHistory(maxMessages = 50): Array<{
+  getHistory(maxMessages = 500): Array<{
     role: string;
     content: string;
     name?: string;
@@ -94,18 +142,22 @@ export class Session {
     thinking_blocks?: Array<Record<string, unknown>>;
   }> {
     const unconsolidated = this.messages.slice(this.lastConsolidated);
-    const recent =
+    let recent =
       maxMessages > 0 && unconsolidated.length > maxMessages
         ? unconsolidated.slice(-maxMessages)
         : unconsolidated;
 
     // 对齐上游：若切片从 tool/assistant 开始，先裁掉前导非 user 消息，避免残缺工具回合。
-    const aligned = [...recent];
-    while (aligned.length > 0 && aligned[0]?.role !== 'user') {
-      aligned.shift();
+    while (recent.length > 0 && recent[0]?.role !== 'user') {
+      recent = recent.slice(1);
     }
 
-    return aligned.map((item) => {
+    const legalStart = Session._findLegalStart(recent as SessionMessage[]);
+    if (legalStart > 0) {
+      recent = recent.slice(legalStart);
+    }
+
+    return recent.map((item) => {
       const historyItem: {
         role: string;
         content: string;
@@ -187,6 +239,17 @@ export class SessionManager {
    */
   private async ensureSessionsDir(): Promise<void> {
     await ensureDir(this.sessionsDir);
+  }
+
+  /**
+   * 从内存缓存中移除指定会话。
+   *
+   * 为什么要这样做：
+   * 1. `/new` 语义要求重新从磁盘读取，而不是复用旧对象。
+   * 2. 这样可以避免同一进程内的 Session 实例与磁盘内容不同步。
+   */
+  invalidate(key: string): void {
+    this.cache.delete(key);
   }
 
   /**

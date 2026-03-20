@@ -3,20 +3,8 @@ import type { NanobotConfig } from '../config/schema.js';
 import { getMediaDir } from '../config/paths.js';
 import { logError, logInfo, logWarn } from '../utils/logger.js';
 import { BaseChannelAdapter } from './base.js';
-import {
-  DingTalkChannel,
-  DiscordChannel,
-  EmailChannel,
-  FeishuChannel,
-  MatrixChannel,
-  MochatChannel,
-  QQChannel,
-  SlackChannel,
-  TelegramChannel,
-  WhatsAppChannel,
-} from './adapters.js';
-import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelName, ChannelStatus } from './types.js';
-import { getChannelConfig } from './types.js';
+import { createChannelAdapter, discoverChannelNames } from './registry.js';
+import type { ChannelAgentProcessor, ChannelInboundPayload, ChannelMediaItem, ChannelStatus } from './types.js';
 
 /**
  * 多通道管理器：统一接入 bus，并将入站消息转发到 agent。
@@ -25,8 +13,8 @@ export class ChannelManager {
   private readonly config: NanobotConfig;
   private readonly agentProcessor: ChannelAgentProcessor;
   private readonly bus: MessageBus;
-  private readonly adapters = new Map<ChannelName, BaseChannelAdapter>();
-  private readonly runtimeTasks = new Map<ChannelName, Promise<void>>();
+  private readonly adapters = new Map<string, BaseChannelAdapter>();
+  private readonly runtimeTasks = new Map<string, Promise<void>>();
 
   /**
    * 初始化通道管理器。
@@ -40,16 +28,9 @@ export class ChannelManager {
     this.agentProcessor = options.agentProcessor;
     this.bus = options.bus ?? new MessageBus();
 
-    this.adapters.set('telegram', new TelegramChannel(getChannelConfig(this.config, 'telegram')));
-    this.adapters.set('discord', new DiscordChannel(getChannelConfig(this.config, 'discord')));
-    this.adapters.set('feishu', new FeishuChannel(getChannelConfig(this.config, 'feishu')));
-    this.adapters.set('whatsapp', new WhatsAppChannel(getChannelConfig(this.config, 'whatsapp')));
-    this.adapters.set('mochat', new MochatChannel(getChannelConfig(this.config, 'mochat')));
-    this.adapters.set('dingtalk', new DingTalkChannel(getChannelConfig(this.config, 'dingtalk')));
-    this.adapters.set('slack', new SlackChannel(getChannelConfig(this.config, 'slack')));
-    this.adapters.set('qq', new QQChannel(getChannelConfig(this.config, 'qq')));
-    this.adapters.set('matrix', new MatrixChannel(getChannelConfig(this.config, 'matrix')));
-    this.adapters.set('email', new EmailChannel(getChannelConfig(this.config, 'email')));
+    for (const name of discoverChannelNames()) {
+      this.adapters.set(name, createChannelAdapter(this.config, name));
+    }
 
     this.bus.onInbound(async (message) => {
       const payload: {
@@ -68,7 +49,7 @@ export class ChannelManager {
       if (media && media.length > 0) {
         payload.media = media;
       }
-      await this.handleInbound(message.channel as ChannelName, payload);
+      await this.handleInbound(message.channel, payload);
     });
 
     this.bus.onOutbound(async (message) => {
@@ -146,7 +127,7 @@ export class ChannelManager {
   /**
    * 处理指定通道入站消息。
    */
-  async handleInbound(channel: ChannelName, payload: ChannelInboundPayload): Promise<{ accepted: boolean; reason?: string }> {
+  async handleInbound(channel: string, payload: ChannelInboundPayload): Promise<{ accepted: boolean; reason?: string }> {
     const adapter = this.adapters.get(channel);
     if (!adapter) {
       return { accepted: false, reason: 'channel_not_found' };
@@ -165,7 +146,9 @@ export class ChannelManager {
     }
 
     const inbound = adapter.toInbound(this.normalizeInboundPayload(channel, payload));
-    const sessionKey = toSessionKey(inbound);
+    const metadataSessionKey = typeof inbound.metadata.sessionKey === 'string' ? inbound.metadata.sessionKey : '';
+    // 通道可在 metadata 中显式声明线程/话题级 session key，manager 只负责透传而不理解协议细节。
+    const sessionKey = metadataSessionKey || toSessionKey(inbound);
     const agentResult = await this.agentProcessor.processDirect(inbound.content, sessionKey);
 
     const outbound: OutboundMessage = {
@@ -193,7 +176,7 @@ export class ChannelManager {
    * 发送出站消息到对应通道。
    */
   async dispatchOutbound(message: OutboundMessage): Promise<void> {
-    const channel = message.channel as ChannelName;
+    const channel = message.channel;
     const adapter = this.adapters.get(channel);
     if (!adapter || !adapter.isEnabled()) {
       return;
@@ -204,7 +187,7 @@ export class ChannelManager {
   /**
    * 获取指定通道发送记录。
    */
-  getSentMessages(channel: ChannelName): OutboundMessage[] {
+  getSentMessages(channel: string): OutboundMessage[] {
     const adapter = this.adapters.get(channel);
     return adapter ? adapter.getSentMessages() : [];
   }
@@ -213,19 +196,7 @@ export class ChannelManager {
    * 返回通道状态摘要。
    */
   getStatus(): ChannelStatus[] {
-    const names: ChannelName[] = [
-      'telegram',
-      'discord',
-      'feishu',
-      'whatsapp',
-      'mochat',
-      'dingtalk',
-      'slack',
-      'qq',
-      'matrix',
-      'email',
-    ];
-    return names.map((name) => {
+    return discoverChannelNames().map((name) => {
       const adapter = this.adapters.get(name)!;
       return {
         name,
@@ -240,7 +211,7 @@ export class ChannelManager {
   /**
    * 对 Telegram/Discord 入站媒体做内容归一化，生成可检索文本片段。
    */
-  private normalizeInboundPayload(channel: ChannelName, payload: ChannelInboundPayload): ChannelInboundPayload {
+  private normalizeInboundPayload(channel: string, payload: ChannelInboundPayload): ChannelInboundPayload {
     if ((channel !== 'telegram' && channel !== 'discord') || !payload.media || payload.media.length === 0) {
       return payload;
     }

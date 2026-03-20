@@ -11,9 +11,19 @@ export type {
 } from './core/types.js';
 export { createDefaultToolRegistry } from './factory.js';
 export { FilesystemTool } from './impl/filesystem.js';
-export { WebTool } from './impl/web.js';
+export { WebFetchTool, WebSearchTool, WebTool } from './impl/web.js';
 export { CronTool } from './impl/cron.js';
 export { ShellTool } from './impl/shell.js';
 export { MessageTool } from './impl/message.js';
 export { SpawnTool } from './impl/spawn.js';
-export { McpPlaceholderTool } from './impl/mcp.js';
+export {
+  McpPlaceholderTool,
+  McpToolWrapper,
+  registerMcpTools,
+} from './impl/mcp.js';
+export type {
+  McpConnectedServerMap,
+  McpConnectedServerEntry,
+  McpSessionLike,
+  McpToolDefinitionLike,
+} from './impl/mcp.js';

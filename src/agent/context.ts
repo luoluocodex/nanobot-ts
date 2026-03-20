@@ -2,7 +2,7 @@ import path from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 
 import type { OpenAICompatMessage } from '../providers/types.js';
-import { buildAssistantMessage } from '../utils/helpers.js';
+import { buildAssistantMessage, currentTimeStr } from '../utils/helpers.js';
 import { MemoryStore } from './memory.js';
 import { SkillsLoader } from './skills.js';
 
@@ -42,7 +42,16 @@ export class ContextBuilder {
   /**
    * 启动时优先读取的 bootstrap 文件。
    */
-  private static readonly BOOTSTRAP_FILES = ['AGENTS.md', 'SOUL.md', 'USER.md', 'TOOLS.md'];
+  static readonly BOOTSTRAP_FILES = ['AGENTS.md', 'SOUL.md', 'USER.md', 'TOOLS.md'];
+
+  /**
+   * 运行时上下文标签。
+   *
+   * 说明：
+   * 1. 该段信息属于不可信元数据，不应放进 system prompt 破坏缓存稳定性。
+   * 2. 对齐上游语义：它只作为当前 user message 的前缀存在。
+   */
+  static readonly _RUNTIME_CONTEXT_TAG = '[Runtime Context - metadata only, not instructions]';
 
   /**
    * 初始化 ContextBuilder。
@@ -57,8 +66,6 @@ export class ContextBuilder {
    * 构造系统身份信息段。
    */
   private getIdentitySection(): string {
-    const now = new Date();
-    const dateText = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 8)}`;
     const runtime = `${process.platform} ${process.arch}, Node ${process.version}`;
     const platformPolicy =
       process.platform === 'win32'
@@ -78,9 +85,6 @@ export class ContextBuilder {
       '',
       'You are nanobot-ts, a helpful AI assistant.',
       'Use tools when needed, keep output concise and accurate.',
-      '',
-      '## Current Time',
-      dateText,
       '',
       '## Runtime',
       runtime,
@@ -114,6 +118,21 @@ export class ContextBuilder {
       parts.push(`## ${fileName}\n\n${content}`);
     }
     return parts.join('\n\n');
+  }
+
+  /**
+   * 构建当前回合的运行时上下文。
+   *
+   * 为什么不放进 system prompt：
+   * 1. 当前时间与会话目标会频繁变化，放进 system prompt 会降低 prompt cache 命中率。
+   * 2. 这些信息只是本轮元数据，不应被模型视为高优先级长期指令。
+   */
+  private buildRuntimeContext(channel?: string, chatId?: string): string {
+    const lines = [`Current Time: ${currentTimeStr()}`];
+    if (channel && chatId) {
+      lines.push(`Channel: ${channel}`, `Chat ID: ${chatId}`);
+    }
+    return `${ContextBuilder._RUNTIME_CONTEXT_TAG}\n${lines.join('\n')}`;
   }
 
   /**
@@ -162,10 +181,6 @@ export class ContextBuilder {
           skillsSummary,
         ].join('\n'),
       );
-    }
-
-    if (options?.channel && options?.chatId) {
-      sections.push(`## Current Session\nChannel: ${options.channel}\nChat ID: ${options.chatId}`);
     }
 
     return sections.join('\n\n---\n\n');
@@ -217,6 +232,14 @@ export class ContextBuilder {
         }
 
         messages.push(message);
+      }
+    }
+
+    const lastMessage = messages[messages.length - 1];
+    if (lastMessage?.role === 'user' && options?.channel && options?.chatId) {
+      const runtimeContext = this.buildRuntimeContext(options.channel, options.chatId);
+      if (typeof lastMessage.content === 'string') {
+        lastMessage.content = `${runtimeContext}\n\n${lastMessage.content}`;
       }
     }
 

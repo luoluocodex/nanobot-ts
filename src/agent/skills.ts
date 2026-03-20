@@ -12,6 +12,15 @@ export interface SkillInfo {
 }
 
 /**
+ * 内置技能目录。
+ *
+ * 说明：
+ * 1. 该常量供 SkillsLoader 与工具层共享，避免各处重复推导路径。
+ * 2. 当 workspace 读写被限制时，`read_file` 可显式放行该目录用于读取内置 SKILL.md。
+ */
+export const BUILTIN_SKILLS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
+
+/**
  * SkillsLoader 构造参数。
  */
 export interface SkillsLoaderOptions {
@@ -34,8 +43,7 @@ export class SkillsLoader {
   constructor(workspacePath: string, options?: SkillsLoaderOptions) {
     this.workspacePath = workspacePath;
     this.workspaceSkillsDir = path.join(this.workspacePath, 'skills');
-    const defaultBuiltinDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'skills');
-    this.builtinSkillsDir = options?.builtinSkillsDir ?? defaultBuiltinDir;
+    this.builtinSkillsDir = options?.builtinSkillsDir ?? BUILTIN_SKILLS_DIR;
   }
 
   /**
@@ -305,4 +313,3 @@ export class SkillsLoader {
     return this.parseNanobotMetadata(meta.metadata ?? '');
   }
 }
-

@@ -1,6 +1,6 @@
 # NanoBot（HKUDS/nanobot）TypeScript 迁移结果计划（1:1 对齐基线）
 
-更新时间：2026-03-11
+更新时间：2026-03-19
 
 ## 0. 计划定位
 本文件是本项目唯一迁移执行基线，目标是将 `HKUDS/nanobot` 做到模块与文件命名的 1:1 对齐，并在此基础上实现运行语义一致。
@@ -9,7 +9,7 @@
 
 ## 1. 固定输入
 1. 上游仓库：`HKUDS/nanobot`
-2. 基线 commit：`82f4607b99818d3c785b7f2b540d6044bb06b4cc`
+2. 基线 commit：`214bf66a2939ff6315b78c63559514a2a56a2170`
 3. 技术栈：Node.js 22.x + TypeScript strict + Linux/Docker
 4. Provider 路线：原生 SDK 优先（OpenRouter/Anthropic/Gemini Vertex）+ OpenAI-compatible 兜底
 5. Qwen 固定 endpoint：`/v1/chat/completions`
@@ -63,10 +63,9 @@
 3. 文件编码固定 UTF-8。
 
 ## 4. 当前差距清单（结果视角，持续清零）
-1. 仍存在部分目录与文件命名未 1:1 对齐，需要补齐映射与命名收敛。
-2. 仍存在部分上游文件尚未在 TS 侧建立直接对应，需要在 `migration/file-map.yml` 显式标记 `missing` 并补计划。
-3. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
-4. `nanobot/channels/matrix.py` 已纳入 TS runtime wrapper 映射，仍需继续补齐 Matrix 原生协议细节与 E2EE 语义。
+1. 当前 baseline（`214bf66a2939ff6315b78c63559514a2a56a2170`）下的已登记 blocking/warning 项已清零；后续重点转为持续跟踪 upstream drift。
+2. 需要持续核对通道真实 SDK 运行语义，避免仅保持接口可用而语义偏离。
+3. `nanobot/channels/matrix.py` 与 `nanobot/channels/wecom.py` 已通过 injected runtime wrapper 补齐主链路语义；后续重点转为联机回归与真实 SDK 验证。
 
 ## 5. 执行清单（按结果收敛，不按历史阶段）
 
@@ -90,7 +89,6 @@
 
 ### 6.1 静态检查
 ```bash
-npm run lint
 npm run typecheck
 ```
 

@@ -65,6 +65,9 @@ export class ToolRegistry {
     try {
       return await tool.execute(args, context);
     } catch (error) {
+      if (context.abortSignal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw error;
+      }
       logWarn({
         module: 'tools.registry',
         action: 'tool_execute_exception',

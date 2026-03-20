@@ -184,6 +184,38 @@ describe('gateway websocket compatibility', () => {
     expect(manager.getSentMessages('telegram')).toHaveLength(1);
   });
 
+  test('gateway outbound event preserves optional media paths', async () => {
+    const bus = new MessageBus();
+    const server = new GatewayServer({
+      host: '127.0.0.1',
+      port: 0,
+      heartbeatIntervalMs: 1000,
+      bus,
+    });
+
+    servers.push(server);
+    await server.start();
+    const port = server.getBoundPort();
+    expect(port).not.toBeNull();
+
+    const socket = await connectGateway(`ws://127.0.0.1:${port!}/ws`);
+    sockets.push(socket);
+
+    await bus.publishOutbound({
+      channel: 'matrix',
+      chatId: '!room:matrix.org',
+      content: 'done',
+      media: ['/tmp/report.pdf'],
+      metadata: {
+        source: 'gateway_outbound_media_test',
+      },
+    });
+
+    const outboundEvent = await waitForSocketEvent(socket, (event) => event.event === 'outbound_message');
+    expect(outboundEvent.payload.channel).toBe('matrix');
+    expect(outboundEvent.payload.media).toEqual(['/tmp/report.pdf']);
+  });
+
   test('server pushes heartbeat event', async () => {
     const server = new GatewayServer({
       host: '127.0.0.1',

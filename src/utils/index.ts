@@ -8,4 +8,5 @@
 export * from './fs.js';
 export * from './paths.js';
 export * from './helpers.js';
+export * from './evaluator.js';
 export * from './logger.js';
